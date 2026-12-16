@@ -1,0 +1,61 @@
+{{define "title"}}Email status &middot; Haunt{{end}}
+
+{{define "content"}}
+<h1>Email status</h1>
+<p class="hint">Provider: <strong>{{.Provider}}</strong>. Mail is queued in an outbox and delivered by a background worker with retries.</p>
+
+<ul class="counts">
+  <li><span class="badge pending">pending</span> {{index .Counts "pending"}}</li>
+  <li><span class="badge approved">sent</span> {{index .Counts "sent"}}</li>
+  <li><span class="badge rejected">failed</span> {{index .Counts "failed"}}</li>
+  <li><span class="badge cancelled">skipped</span> {{index .Counts "skipped"}}</li>
+</ul>
+
+<h2>Failed</h2>
+<div class="table-wrap">
+<table class="res-table">
+<thead><tr><th>When</th><th>To</th><th>Subject</th><th>Event</th><th>Attempts</th><th>Last error</th></tr></thead>
+<tbody>
+{{range .Failed}}<tr class="past">
+  <td>{{.CreatedAt.Format "2006-01-02 15:04"}}</td>
+  <td>{{.Recipient}}</td>
+  <td>{{.Subject}}</td>
+  <td>{{.Event}}</td>
+  <td>{{.Attempts}}</td>
+  <td class="details">{{.LastError}}</td>
+</tr>{{else}}<tr><td colspan="6" class="empty">No failed messages.</td></tr>{{end}}
+</tbody>
+</table>
+</div>
+
+<h2>Pending</h2>
+<div class="table-wrap">
+<table class="res-table">
+<thead><tr><th>Queued</th><th>To</th><th>Subject</th><th>Event</th><th>Attempts</th></tr></thead>
+<tbody>
+{{range .Pending}}<tr>
+  <td>{{.CreatedAt.Format "2006-01-02 15:04"}}</td>
+  <td>{{.Recipient}}</td>
+  <td>{{.Subject}}</td>
+  <td>{{.Event}}</td>
+  <td>{{.Attempts}}</td>
+</tr>{{else}}<tr><td colspan="5" class="empty">Nothing waiting.</td></tr>{{end}}
+</tbody>
+</table>
+</div>
+
+<h2>Recently sent</h2>
+<div class="table-wrap">
+<table class="res-table">
+<thead><tr><th>Sent</th><th>To</th><th>Subject</th><th>Event</th></tr></thead>
+<tbody>
+{{range .Sent}}<tr>
+  <td>{{if .SentAt}}{{.SentAt.Format "2006-01-02 15:04"}}{{else}}{{.CreatedAt.Format "2006-01-02 15:04"}}{{end}}</td>
+  <td>{{.Recipient}}</td>
+  <td>{{.Subject}}</td>
+  <td>{{.Event}}</td>
+</tr>{{else}}<tr><td colspan="4" class="empty">Nothing sent yet.</td></tr>{{end}}
+</tbody>
+</table>
+</div>
+{{end}}

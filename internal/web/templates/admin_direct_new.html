@@ -1,0 +1,20 @@
+{{define "title"}}Add approved dates &middot; Haunt{{end}}
+
+{{define "content"}}
+<h1>Add approved dates</h1>
+<p class="hint">Direct creates land as approved immediately and are visible on the calendar. Past dates are allowed for backfilling. No email is sent.</p>
+
+{{if .Error}}<p class="alert error" role="alert">{{.Error}}</p>{{end}}
+{{if .Conflict}}<div class="conflict-card" role="alert">{{.Conflict}}</div>{{end}}
+
+<form method="post" action="/admin/reservations/new" class="card-form">
+  <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+  {{if .Conflict}}<input type="hidden" name="force" value="1">{{end}}
+  <label>Start <input type="date" name="start" value="{{.Start}}" required></label>
+  <label>End <input type="date" name="end" value="{{.End}}" required></label>
+  <label>Note <input type="text" name="note" value="{{.Note}}" maxlength="500"></label>
+  <button type="submit">{{if .Conflict}}Approve anyway{{else}}Create approved reservation{{end}}</button>
+</form>
+
+<p><a href="/admin/queue">Back to queue</a></p>
+{{end}}

@@ -1,0 +1,32 @@
+{{define "layout"}}<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="csrf-token" content="{{.CSRF}}">
+<title>{{block "title" .}}Haunt{{end}}</title>
+<link rel="stylesheet" href="/static/app.css">
+<script src="/static/htmx.min.js" defer></script>
+<script src="/static/app.js" defer></script>
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="/">Haunt</a>
+  {{if .User}}
+  <nav>
+    <a href="/"{{if eq .Active "calendar"}} class="on"{{end}}>Calendar</a>
+    <a href="/request"{{if eq .Active "request"}} class="on"{{end}}>Request dates</a>
+    <a href="/mine"{{if eq .Active "mine"}} class="on"{{end}}>My reservations</a>
+    {{if eq .User.Role "admin"}}<a href="/admin/queue"{{if eq .Active "admin"}} class="on"{{end}}>Admin{{if .PendingCount}} <span class="nav-badge">{{.PendingCount}}</span>{{end}}</a>{{end}}
+  </nav>
+  <form method="post" action="/logout" class="logout">
+    <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+    <button type="submit">{{with .User.Name}}{{.}}{{else}}{{.User.Email}}{{end}} &middot; Sign out</button>
+  </form>
+  {{end}}
+</header>
+<main>
+{{template "content" .}}
+</main>
+</body>
+</html>{{end}}

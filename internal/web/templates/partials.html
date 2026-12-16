@@ -1,0 +1,38 @@
+{{define "res_table"}}
+<div class="table-wrap">
+<table class="res-table">
+<thead><tr><th>Dates</th><th>Days</th><th>Status</th><th>Who</th><th>Note</th></tr></thead>
+<tbody>
+{{range .}}<tr class="{{if .Past}}past{{end}}">
+  <td><span title="{{.Start}}{{if ne .End .Start}} → {{.End}}{{end}}">{{.Dates}}</span>{{if .Rel}} <span class="hint">({{.Rel}})</span>{{end}}</td>
+  <td>{{.Days}}</td>
+  <td><span class="badge {{.Status}}">{{.Status}}</span></td>
+  <td>{{.OwnerName}}{{if .IsMine}} (you){{end}}</td>
+  <td>{{.Note}}</td>
+</tr>{{else}}<tr><td colspan="5" class="empty">Nothing here yet.</td></tr>{{end}}
+</tbody>
+</table>
+</div>
+{{end}}
+
+{{define "request_form"}}
+<div id="request-form">
+{{if .Error}}<p class="alert error" role="alert">{{.Error}}</p>{{end}}
+<form method="post" action="/request" class="request-form" hx-post="/request" hx-target="#request-form" hx-swap="outerHTML">
+  <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+  <label>Start<input type="date" id="start_date" name="start" value="{{.Start}}" min="{{.Today}}" required></label>
+  <label>End<input type="date" id="end_date" name="end" value="{{.End}}" min="{{.Today}}" required></label>
+  <p class="pick-hint" id="pick-hint">Drag across the calendar to pick your dates.</p>
+  <label>Note (optional)<textarea name="note" rows="3" maxlength="500">{{.Note}}</textarea></label>
+  <button type="submit">Submit request</button>
+</form>
+<p class="hint">Whole days, inclusive. Up to 30 days per request. Overlapping requests are allowed; an admin resolves conflicts.</p>
+</div>
+{{end}}
+
+{{define "request_done"}}
+<div id="request-form">
+<p class="alert success">Requested {{.Range.Start}}{{if ne .Range.End .Range.Start}} &rarr; {{.Range.End}}{{end}}. An admin will review it.</p>
+<p><a href="/mine">My reservations</a> &middot; <a href="/">back to the calendar</a></p>
+</div>
+{{end}}

@@ -1,0 +1,294 @@
+/* Haunt: plain hand-rolled CSS, no framework. No inline styles anywhere so
+   the CSP can keep style-src 'self'. */
+
+:root {
+  --bg: #f6f5f1;
+  --card: #ffffff;
+  --cell-bg: #fbfaf8;
+  --ink: #23262b;
+  --muted: #6b7280;
+  --line: #e3e1da;
+  --accent: #2f6f4f;
+  --accent-ink: #ffffff;
+  --danger: #b3402a;
+  --pending-bg: #fdf3d7;
+  --pending-ink: #8a6d1a;
+  --approved-bg: #dcf2e4;
+  --approved-ink: #1e6b40;
+  --rejected-bg: #fbe3de;
+  --rejected-ink: #a03d28;
+  --cancelled-bg: #ececec;
+  --cancelled-ink: #5c5c5c;
+}
+
+/* Cottage cabins get dark too. Tokens flip wholesale; components only read
+   variables, so nothing below needs a dark-mode branch. */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #1b1d21;
+    --card: #24272c;
+    --cell-bg: #212429;
+    --ink: #e6e4df;
+    --muted: #9aa0a6;
+    --line: #3a3e45;
+    --accent: #7fc9a2;
+    --accent-ink: #10281c;
+    --danger: #e07b63;
+    --pending-bg: #453a1c;
+    --pending-ink: #e8cf7a;
+    --approved-bg: #1e3b2c;
+    --approved-ink: #8fd9ae;
+    --rejected-bg: #472823;
+    --rejected-ink: #f0a495;
+    --cancelled-bg: #37393d;
+    --cancelled-ink: #b8bcc2;
+  }
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  background: var(--bg);
+  color: var(--ink);
+  line-height: 1.45;
+}
+
+/* --- top bar --------------------------------------------------------------- */
+
+.topbar {
+  display: flex;
+  align-items: center;
+  gap: 1.25rem;
+  flex-wrap: wrap;
+  padding: 0.65rem 1.25rem;
+  background: var(--card);
+  border-bottom: 1px solid var(--line);
+}
+
+.topbar .brand { font-weight: 700; font-size: 1.05rem; text-decoration: none; color: var(--accent); }
+.topbar nav { display: flex; gap: 0.4rem; flex-wrap: wrap; }
+.topbar nav a {
+  color: var(--ink);
+  text-decoration: none;
+  padding: 0.25rem 0.6rem;
+  border-radius: 999px;
+}
+.topbar nav a:hover { background: var(--bg); }
+.topbar nav a.on { background: var(--approved-bg); color: var(--approved-ink); font-weight: 600; }
+
+/* Pending-work count pinned to the Admin nav pill; hidden when zero. */
+.nav-badge { display: inline-block; min-width: 1.15rem; padding: 0 0.35rem; margin-left: 0.3rem; border-radius: 999px; background: var(--pending-bg); color: var(--pending-ink); font-size: 0.72rem; font-weight: 700; line-height: 1.4; text-align: center; }
+
+.logout { margin-left: auto; }
+.logout button {
+  background: none;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 0.3rem 0.65rem;
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 0.85rem;
+}
+.logout button:hover { border-color: var(--muted); color: var(--ink); }
+
+main { max-width: 60rem; margin: 1.25rem auto 3rem; padding: 0 1rem; }
+
+h1 { font-size: 1.35rem; margin: 0.25rem 0 1rem; }
+h2 { font-size: 1.05rem; margin: 1.5rem 0 0.6rem; }
+
+a { color: var(--accent); }
+
+/* --- calendar ---------------------------------------------------------------- */
+
+.page-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 1rem; }
+.month-nav { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; margin-bottom: 0.6rem; }
+.month-nav a { text-decoration: none; white-space: nowrap; }
+
+.cal-wrap { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 0.5rem; }
+/* Two months side by side on wide screens; the second is hidden below. */
+.cal-months { display: grid; gap: 1rem; }
+@media (min-width: 64rem) { .cal-months { grid-template-columns: 1fr 1fr; } }
+.cal-second { display: none; }
+@media (min-width: 64rem) { .cal-second { display: block; } }
+.cal-month-label { text-align: center; font-size: 1rem; margin: 0.25rem 0 0.5rem; }
+.cal-grid { display: grid; gap: 2px; }
+.cal-row { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
+.cal-dow { text-align: center; font-size: 0.75rem; color: var(--muted); padding: 0.25rem 0; }
+
+.cal-cell {
+  min-height: 3.4rem;
+  border-radius: 6px;
+  padding: 0.25rem 0.4rem;
+  font-size: 0.8rem;
+  background: var(--cell-bg);
+}
+.cal-cell span { font-weight: 600; }
+.cal-cell.out { background: transparent; color: var(--muted); opacity: 0.55; }
+.cal-cell.today { background: var(--approved-bg); }
+.cal-cell.today span { color: var(--approved-ink); text-decoration: underline; }
+.cal-cell.pending { background: var(--pending-bg); color: var(--pending-ink); }
+.cal-cell.approved { background: var(--approved-bg); color: var(--approved-ink); }
+
+/* Past days are history, not inventory: dimmed and skipped by the drag JS. */
+.cal-cell.past { opacity: 0.5; }
+
+/* Drag/keyboard selection outline, drawn inside the cell so it never bleeds
+   into neighbors across the grid gap. aria-selected mirrors .sel for screen
+   readers; :focus-visible rings the roving-tabindex cell. */
+.cal-cell.sel, .cal-cell[aria-selected="true"] { outline: 2px solid var(--accent); outline-offset: -2px; }
+.cal-cell:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.cal-wrap { user-select: none; }
+
+/* Name pills: one per occupant, tinted by status. The viewer's own stays get
+   an accent ring and read "You". */
+.cal-names { display: flex; flex-wrap: wrap; gap: 2px; margin-top: 2px; }
+.pill {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.62rem;
+  line-height: 1.3;
+  padding: 0 0.35rem;
+  border-radius: 999px;
+  background: var(--cancelled-bg);
+  color: var(--cancelled-ink);
+}
+.pill.approved { background: var(--approved-bg); color: var(--approved-ink); }
+.pill.pending { background: var(--pending-bg); color: var(--pending-ink); }
+.pill.mine { box-shadow: inset 0 0 0 1px var(--accent); }
+
+/* Live "Selected ... N days" line under the date inputs. */
+.pick-hint { margin: 0; color: var(--muted); font-size: 0.85rem; }
+form.request-form button[type="submit"]:disabled { opacity: 0.6; cursor: wait; }
+
+.legend { display: flex; gap: 1rem; flex-wrap: wrap; color: var(--muted); font-size: 0.85rem; }
+.legend .swatch { display: inline-block; width: 0.9rem; height: 0.9rem; border-radius: 3px; vertical-align: -2px; margin-right: 0.3rem; border: 1px solid rgba(0, 0, 0, 0.15); }
+.swatch.pending { background: var(--pending-bg); }
+.swatch.approved { background: var(--approved-bg); }
+
+/* --- tables ------------------------------------------------------------------- */
+
+.table-wrap { overflow-x: auto; }
+.res-table { width: 100%; border-collapse: collapse; background: var(--card); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.res-table th, .res-table td { text-align: left; padding: 0.5rem 0.6rem; border-bottom: 1px solid var(--line); vertical-align: top; font-size: 0.88rem; }
+.res-table th { color: var(--muted); font-weight: 600; font-size: 0.78rem; }
+.res-table tr:last-child td { border-bottom: none; }
+.res-table tr.past { opacity: 0.55; }
+.res-table .empty { color: var(--muted); text-align: center; font-style: italic; }
+.res-table .actions { display: flex; gap: 0.4rem; flex-wrap: wrap; }
+.res-table .actions form { margin: 0; }
+
+/* Status is carried by a glyph as well as color so pills stay readable for
+   colorblind eyes. */
+.badge { display: inline-block; padding: 0.1rem 0.5rem; border-radius: 999px; font-size: 0.75rem; font-weight: 600; white-space: nowrap; }
+.badge::before { margin-right: 0.25rem; }
+.badge.pending { background: var(--pending-bg); color: var(--pending-ink); }
+.badge.pending::before { content: "\23F3"; }
+.badge.approved { background: var(--approved-bg); color: var(--approved-ink); }
+.badge.approved::before { content: "\2713"; }
+.badge.rejected { background: var(--rejected-bg); color: var(--rejected-ink); }
+.badge.rejected::before { content: "\2717"; }
+.badge.cancelled { background: var(--cancelled-bg); color: var(--cancelled-ink); }
+.badge.cancelled::before { content: "\2212"; }
+
+/* --- buttons & forms ----------------------------------------------------------- */
+
+button { font: inherit; cursor: pointer; }
+.btn {
+  display: inline-block;
+  font: inherit;
+  background: var(--card);
+  border: 1px solid var(--line);
+  color: var(--ink);
+  border-radius: 8px;
+  padding: 0.35rem 0.75rem;
+  text-decoration: none;
+}
+.btn:hover { border-color: var(--muted); }
+
+form.request-form { display: grid; gap: 0.9rem; max-width: 26rem; background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 1rem; }
+form.request-form label { display: grid; gap: 0.25rem; font-weight: 600; }
+form.request-form input, form.request-form textarea {
+  font: inherit;
+  padding: 0.45rem 0.55rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--ink);
+}
+
+form.request-form button[type="submit"], .card-form button, .actions button[type="submit"] {
+  background: var(--accent);
+  border: none;
+  color: var(--accent-ink);
+  padding: 0.5rem 1rem;
+  border-radius: 8px;
+}
+form.request-form button[type="submit"]:hover, .card-form button:hover { filter: brightness(1.08); }
+
+button.danger, .actions button.danger {
+  background: var(--card);
+  border: 1px solid var(--danger);
+  color: var(--danger);
+  padding: 0.25rem 0.6rem;
+  border-radius: 8px;
+  font-size: 0.85rem;
+}
+
+.hint { color: var(--muted); font-size: 0.85rem; }
+
+.alert { padding: 0.6rem 0.9rem; border-radius: 8px; margin: 0 0 1rem; }
+.alert.error { background: var(--rejected-bg); color: var(--rejected-ink); }
+.alert.success { background: var(--approved-bg); color: var(--approved-ink); }
+
+/* --- login ---------------------------------------------------------------------- */
+
+.login-card { max-width: 24rem; margin: 10vh auto; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 1.75rem 1.5rem; text-align: center; }
+.login-card .provider { display: block; margin: 0.6rem 0; padding: 0.6rem; border: 1px solid var(--line); border-radius: 8px; text-decoration: none; font-weight: 600; color: var(--ink); }
+.login-card .provider:hover { border-color: var(--accent); color: var(--accent); }
+.dev-note { color: var(--muted); font-size: 0.85rem; }
+
+/* --- admin pages ------------------------------------------------------------------ */
+
+.actions form { display: inline-flex; align-items: center; gap: 0.3rem; margin: 0.15rem 0; }
+.actions input[type="text"] { font: inherit; font-size: 0.85rem; padding: 0.2rem 0.4rem; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--ink); }
+.actions select { font: inherit; font-size: 0.85rem; padding: 0.2rem; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--ink); }
+.actions button { padding: 0.25rem 0.6rem; border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 8px; font-size: 0.85rem; }
+.actions button[type="submit"] { background: var(--accent); border: none; color: var(--accent-ink); }
+.actions button.danger { background: var(--card); border: 1px solid var(--danger); color: var(--danger); }
+
+.conflict-card { background: var(--rejected-bg); color: var(--rejected-ink); border: 1px solid var(--danger); border-radius: 10px; padding: 0.9rem 1.1rem; margin: 0 0 1rem; }
+.conflict-card h2 { margin: 0 0 0.4rem; font-size: 1rem; }
+.conflict-card .actions { display: flex; gap: 0.6rem; align-items: center; margin-top: 0.6rem; }
+
+/* Direct-book callout atop the queue: admins can skip the review flow. */
+.direct-book { display: flex; align-items: center; justify-content: space-between; gap: 0.6rem 1rem; flex-wrap: wrap; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 0.9rem 1.1rem; margin: 0 0 1.2rem; }
+.direct-book h2 { margin: 0 0 0.2rem; font-size: 1rem; }
+.direct-book .hint { margin: 0; }
+.conflicts { margin: 0.2rem 0 0 1.2rem; padding: 0; }
+.overlap { font-size: 0.85rem; }
+
+.card-form { display: flex; flex-direction: column; gap: 0.7rem; max-width: 26rem; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 1.2rem; }
+.card-form label { display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.9rem; }
+.card-form input { font: inherit; padding: 0.4rem 0.55rem; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--ink); }
+
+.pager { display: flex; gap: 1rem; }
+.counts { list-style: none; display: flex; gap: 1.2rem; padding: 0; }
+.details { font-size: 0.8rem; color: var(--muted); max-width: 24rem; overflow-wrap: anywhere; }
+
+/* --- small screens ----------------------------------------------------------------- */
+
+@media (max-width: 40rem) {
+  .topbar { gap: 0.4rem 1rem; padding: 0.5rem 0.8rem; }
+  .topbar nav { order: 3; width: 100%; gap: 0.2rem 0.4rem; }
+  main { margin-top: 0.8rem; padding: 0 0.6rem; }
+
+  .cal-cell { min-height: 2.4rem; font-size: 0.72rem; padding: 0.15rem 0.25rem; }
+
+  /* Secondary columns drop on phones; the title tooltip still carries detail. */
+  .col-meta { display: none; }
+}

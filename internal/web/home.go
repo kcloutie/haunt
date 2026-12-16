@@ -1,0 +1,245 @@
+package web
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"time"
+
+	"github.com/kcloutier/haunt/internal/auth"
+	"github.com/kcloutier/haunt/internal/domain"
+	"github.com/kcloutier/haunt/internal/store"
+)
+
+const dateLayout = "2006-01-02"
+
+// dateOf formats an instant as the canonical YYYY-MM-DD string. Canonical
+// strings compare correctly with plain < and >, which is how day coverage
+// and "future" checks are done throughout the web layer.
+func dateOf(t time.Time) string { return t.Format(dateLayout) }
+
+var weekdayNames = []string{"Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"}
+
+// dayCell is one calendar square. State is "", "pending", or "approved";
+// approved wins when both cover the day (a conflict awaiting an admin).
+// Names carries per-status occupant labels so the template renders colored
+// pills instead of one flat tooltip string. Past days are not selectable.
+// Label is the long human date for screen readers; Focus marks the single
+// roving-tabindex anchor of each month grid.
+type dayCell struct {
+	Date    string
+	Day     int
+	InMonth bool
+	IsToday bool
+	Past    bool
+	State   string
+	Names   []cellName
+	Label   string
+	Focus   bool
+}
+
+// cellName is one name pill inside a day cell.
+type cellName struct {
+	Name   string
+	Status string // "approved" or "pending"
+	Mine   bool   // the viewer's own stay, rendered as "You"
+}
+
+// resRow is one row of a reservation table. CanCancel/CanDelete are set only
+// on owner views (/mine); shared tables leave them false. Dates and Days are
+// precomputed display strings; Start/End stay canonical for tooltips and
+// form values.
+type resRow struct {
+	ID        int64
+	Start     string
+	End       string
+	Dates     string // human range, e.g. "Sat, Jan 2 → Mon, Jan 4, 2027"
+	Days      int
+	Rel       string // "in 4 days"/"yesterday"; "" when far away
+	Status    string
+	OwnerName string
+	Note      string
+	Requested string // when the guest submitted, e.g. "Dec 12, 2026"
+	Decision  string // who decided and when; "awaiting review" while pending
+	IsMine    bool
+	Past      bool
+	CanCancel bool
+	CanDelete bool
+}
+
+// monthView is one rendered calendar month: its heading plus six weeks.
+// Home shows two side by side on wide screens; the second is CSS-hidden
+// on small ones.
+type monthView struct {
+	Label string // "June 2027"
+	Weeks [][]dayCell
+}
+
+type homeView struct {
+	User         *store.User
+	CSRF         string
+	Active       string // nav tab key ("calendar")
+	Months       []monthView
+	PrevMonth    string // YYYY-MM for the nav links
+	NextMonth    string
+	WeekdayNames []string
+	Reservations []resRow
+	MaxSpan      int // domain.MaxRangeDays; the JS clamps drag to this
+	PendingCount int // number of pending items for the nav badge
+	formFields       // the request form folded under the calendar
+}
+
+// Home serves GET /: month calendar plus the list of visible reservations.
+// ?month=YYYY-MM picks the month; invalid or missing values show today's.
+func (h *Handler) Home(w http.ResponseWriter, r *http.Request) {
+	user := auth.UserFrom(r.Context())
+	ctx := r.Context()
+
+	visible, err := h.deps.Reservations.ListVisible(ctx, user.ID)
+	if err != nil {
+		http.Error(w, "list reservations", http.StatusInternalServerError)
+		return
+	}
+
+	loc := h.deps.Cfg.Location()
+	today := dateOf(time.Now().In(loc))
+	year, month := monthParam(r, today)
+
+	names := h.ownerNames(ctx, visible)
+	first := time.Date(year, month, 1, 0, 0, 0, 0, time.UTC)
+	view := homeView{
+		User:         user,
+		CSRF:         h.csrf(r),
+		Active:       "calendar",
+		Months:       []monthView{buildMonth(first, today, visible, names, user.ID), buildMonth(first.AddDate(0, 1, 0), today, visible, names, user.ID)},
+		WeekdayNames: weekdayNames,
+		Reservations: toRows(visible, user.ID, today, names),
+		MaxSpan:      domain.MaxRangeDays,
+		PendingCount: h.pendingBadge(r),
+		formFields:   formFields{Today: today},
+	}
+	// The window shows [month, month+1]; arrows shift it one month at a time.
+	view.PrevMonth = first.AddDate(0, -1, 0).Format("2006-01")
+	view.NextMonth = first.AddDate(0, 1, 0).Format("2006-01")
+
+	if isHX(r) {
+		h.renderFragment(w, "home", "home_content", http.StatusOK, view)
+		return
+	}
+	h.renderPage(w, "home", http.StatusOK, view)
+}
+
+// monthParam parses ?month=YYYY-MM, defaulting to the month of today.
+func monthParam(r *http.Request, today string) (int, time.Month) {
+	if m := r.URL.Query().Get("month"); len(m) == 7 {
+		if t, err := time.Parse("2006-01", m); err == nil {
+			return t.Year(), t.Month()
+		}
+	}
+	t, err := time.Parse(dateLayout, today)
+	if err != nil {
+		t = time.Now().UTC()
+	}
+	return t.Year(), t.Month()
+}
+
+// buildMonth lays out six Monday-start weeks for the month containing first.
+// Canonical YYYY-MM-DD strings compare correctly, so coverage and past-day
+// checks are plain string comparisons. Approved names sort before pending ones
+// in a cell so a settled day reads as settled first; the viewer's own stays
+// are flagged for the template to render as "You". The first selectable day
+// (today when it falls in this month) carries Focus so the grid has exactly
+// one roving-tabindex anchor for keyboard users.
+func buildMonth(first time.Time, today string, res []store.Reservation, names map[int64]string, viewer int64) monthView {
+	year, month := first.Year(), first.Month()
+	gridStart := first.AddDate(0, 0, -int((first.Weekday()+6)%7)) // back to Monday
+
+	weeks := make([][]dayCell, 6)
+	focused := false
+	for wk := range weeks {
+		row := make([]dayCell, 7)
+		for d := range row {
+			day := gridStart.AddDate(0, 0, wk*7+d)
+			ds := day.Format(dateLayout)
+
+			var approved, pending []cellName
+			for i := range res {
+				rv := &res[i]
+				if rv.Range.Start > ds || ds > rv.Range.End {
+					continue
+				}
+				cn := cellName{Name: names[rv.OwnerID], Status: string(rv.Status), Mine: rv.OwnerID == viewer}
+				switch rv.Status {
+				case domain.StatusApproved:
+					approved = append(approved, cn)
+				case domain.StatusPending:
+					pending = append(pending, cn)
+				}
+			}
+			cell := dayCell{
+				Date:    ds,
+				Day:     day.Day(),
+				InMonth: day.Month() == month && day.Year() == year,
+				IsToday: ds == today,
+				Past:    ds < today,
+				Names:   append(approved, pending...),
+				Label:   day.Format("Monday, January 2, 2006"),
+			}
+			switch {
+			case len(approved) > 0:
+				cell.State = "approved"
+			case len(pending) > 0:
+				cell.State = "pending"
+			}
+			if cell.InMonth && !cell.Past && !focused {
+				cell.Focus = true
+				focused = true
+			}
+			row[d] = cell
+		}
+		weeks[wk] = row
+	}
+	return monthView{Label: first.Format("January 2006"), Weeks: weeks}
+}
+
+// toRows converts reservations (already visibility-filtered) into table rows.
+func toRows(res []store.Reservation, viewerID int64, today string, names map[int64]string) []resRow {
+	rows := make([]resRow, 0, len(res))
+	for _, rv := range res {
+		rows = append(rows, resRow{
+			ID:        rv.ID,
+			Start:     rv.Range.Start,
+			End:       rv.Range.End,
+			Dates:     humanRange(rv.Range.Start, rv.Range.End),
+			Days:      dayCount(rv.Range.Start, rv.Range.End),
+			Rel:       relDay(rv.Range.Start, today),
+			Status:    string(rv.Status),
+			OwnerName: names[rv.OwnerID],
+			Note:      rv.Note,
+			IsMine:    rv.OwnerID == viewerID,
+			Past:      rv.Range.End < today,
+		})
+	}
+	return rows
+}
+
+// ownerNames resolves distinct reservation owners for display. A failed
+// lookup degrades to "user #id" rather than failing the whole page.
+func (h *Handler) ownerNames(ctx context.Context, res []store.Reservation) map[int64]string {
+	names := make(map[int64]string)
+	for _, rv := range res {
+		if _, done := names[rv.OwnerID]; done {
+			continue
+		}
+		u, err := h.deps.Store.GetUser(ctx, rv.OwnerID)
+		switch {
+		case err != nil:
+			names[rv.OwnerID] = fmt.Sprintf("user #%d", rv.OwnerID)
+		case u.Name != "":
+			names[rv.OwnerID] = u.Name
+		default:
+			names[rv.OwnerID] = u.Email
+		}
+	}
+	return names
+}

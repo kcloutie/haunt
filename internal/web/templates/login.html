@@ -1,0 +1,11 @@
+{{define "title"}}Sign in &middot; Haunt{{end}}
+
+{{define "content"}}
+<div class="login-card">
+<h1>Haunt</h1>
+<p>Cottage reservations for the household. Sign in to see the calendar and request dates.</p>
+{{range .Providers}}<a class="provider" href="/auth/{{.Name}}/begin{{if .Next}}?next={{.Next}}{{end}}">Sign in with {{.Label}}</a>
+{{else}}<p class="alert error">No login providers are configured. Set client credentials in the config file or environment.</p>{{end}}
+{{if .Dev}}<p class="dev-note"><a href="/login/dev">Dev login (development only)</a></p>{{end}}
+</div>
+{{end}}

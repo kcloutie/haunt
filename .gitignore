@@ -1,0 +1,5 @@
+bin/
+haunt.db
+haunt.db-wal
+haunt.db-shm
+*.local.yaml

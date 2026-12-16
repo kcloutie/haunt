@@ -1,0 +1,51 @@
+{{define "title"}}Users &middot; Haunt{{end}}
+
+{{define "content"}}
+<h1>Users</h1>
+<p class="hint">Changing a role or disabling an account takes effect immediately; disabling also signs the user out everywhere.</p>
+{{if .Flash}}<p class="alert {{.FlashClass}}" role="alert">{{.Flash}}</p>{{end}}
+
+<div class="table-wrap">
+<table class="res-table">
+<thead><tr><th>Name</th><th>Email</th><th>Role</th><th>State</th><th>Manage</th></tr></thead>
+<tbody>
+{{range .Rows}}<tr class="{{if .U.Disabled}}past{{end}}">
+  <td>{{.U.Name}}{{if .IsSelf}} (you){{end}}</td>
+  <td>{{.U.Email}}</td>
+  <td><span class="badge {{if eq .U.Role "admin"}}approved{{else}}pending{{end}}">{{.U.Role}}</span></td>
+  <td>{{if .U.Disabled}}<span class="badge rejected">disabled</span>{{else}}active{{end}}</td>
+  <td class="actions">
+    {{if .Managed}}
+      <span class="hint">role managed by config</span>
+    {{else}}
+      <form method="post" action="/admin/users/{{.U.ID}}">
+        <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+        <input type="hidden" name="action" value="set-role">
+        <select name="role">
+          <option value="user" {{if eq .U.Role "user"}}selected{{end}}>user</option>
+          <option value="admin" {{if eq .U.Role "admin"}}selected{{end}}>admin</option>
+        </select>
+        <button type="submit">Set role</button>
+      </form>
+    {{end}}
+    {{if .U.Disabled}}
+      <form method="post" action="/admin/users/{{.U.ID}}">
+        <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+        <input type="hidden" name="action" value="set-disabled">
+        <input type="hidden" name="disabled" value="0">
+        <button type="submit">Enable</button>
+      </form>
+    {{else}}
+      <form method="post" action="/admin/users/{{.U.ID}}">
+        <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+        <input type="hidden" name="action" value="set-disabled">
+        <input type="hidden" name="disabled" value="1">
+        <button class="danger" type="submit">Disable</button>
+      </form>
+    {{end}}
+  </td>
+</tr>{{end}}
+</tbody>
+</table>
+</div>
+{{end}}

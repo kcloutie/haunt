@@ -1,0 +1,5 @@
+{{if and .RecipientName (ne .RecipientName .RecipientEmail)}}<p>Hi {{.RecipientName}},</p>{{end}}
+<p>Your reservation {{.Range.Start}} to {{.Range.End}} ({{.Range.Days}} days) is approved.</p>
+{{if and .Forced .Blocked}}<p>An admin force-approved this despite overlapping existing approved reservations:</p>
+<ul>{{range .Blocked}}<li>{{.Start}} to {{.End}}</li>{{end}}</ul>
+<p>If that causes a problem, contact the cabin manager.</p>{{end}}

@@ -1,0 +1,222 @@
+# Repository task runner for The Haunt. Auto-discovered at the repo root:
+#   scafctl run action <name>            (build, test, lint, run, seed, clean)
+#   scafctl get solution . --usage       (list available tasks)
+apiVersion: scafctl.io/v1
+kind: Solution
+
+metadata:
+  name: haunt-actions
+  displayName: Haunt Repository Tasks
+  description: Build, test, lint, run, seed, and clean tasks for The Haunt cottage reservation app.
+  category: developer-tools
+  tags:
+    - ci
+    - build
+    - lint
+    - test
+
+bundle:
+  plugins:
+    - name: directory
+      kind: provider
+      version: ">=0.2.1"
+    - name: exec
+      kind: provider
+      version: ">=0.7.1"
+    - name: metadata
+      kind: provider
+      version: ">=0.3.0"
+
+spec:
+  resolvers:
+    version:
+      description: Version string injected into the binary via -ldflags (version=...)
+      type: string
+      resolve:
+        with:
+          - provider: parameter
+            inputs:
+              key: version
+              default: dev
+
+    runtimeInfo:
+      description: Host platform and workspace runtime metadata
+      resolve:
+        with:
+          - provider: metadata
+
+    exeExt:
+      description: Platform executable suffix (.exe on Windows, empty otherwise)
+      type: string
+      resolve:
+        with:
+          - provider: static
+            inputs:
+              value:
+                expr: '_.runtimeInfo.os == "windows" ? ".exe" : ""'
+
+    binPath:
+      description: Absolute path to the built haunt binary
+      type: string
+      resolve:
+        with:
+          - provider: static
+            inputs:
+              value:
+                expr: 'filepath.join(_.runtimeInfo.cwd, "bin", "haunt" + _.exeExt)'
+
+    cleanDirs:
+      description: Existing build directories to remove during clean
+      resolve:
+        with:
+          - provider: static
+            inputs:
+              value:
+                expr: '["bin"].filter(d, filepath.exists(d))'
+
+    cleanFiles:
+      description: Existing local SQLite database files to delete during clean
+      resolve:
+        with:
+          - provider: static
+            inputs:
+              value:
+                expr: >-
+                  ["haunt.db", "haunt.db-wal", "haunt.db-shm"]
+                    .filter(f, filepath.exists(f))
+
+  workflow:
+    actions:
+      build:
+        description: Build the haunt binary into bin/haunt (version=<v> to stamp a version)
+        explicit: true
+        sources:
+          - "cmd/**"
+          - "internal/**"
+          - "go.mod"
+          - "go.sum"
+        generates:
+          - "bin/haunt{,.exe}"
+        timeout: 5m
+        provider: exec
+        inputs:
+          # Pure-Go SQLite: no C toolchain needed for the binary itself.
+          env:
+            CGO_ENABLED: "0"
+          command: go
+          args:
+            - build
+            - expr: '"-ldflags=-X main.version=" + _.version'
+            - -trimpath
+            - expr: '"-o=" + _.binPath'
+            - ./cmd/haunt
+
+      test:
+        description: Run the full test suite with the race detector
+        explicit: true
+        timeout: 10m
+        provider: exec
+        inputs:
+          # -race requires cgo even though the binary itself is pure Go.
+          env:
+            CGO_ENABLED: "1"
+          command: go
+          args:
+            - test
+            - -race
+            - ./...
+
+      lint:
+        description: Verify gofmt cleanliness and run go vet
+        explicit: true
+        timeout: 5m
+        provider: exec
+        inputs:
+          command: |
+            set -e
+            if [ -n "$(gofmt -l .)" ]; then
+              echo "gofmt needed:" >&2
+              gofmt -l . >&2
+              exit 1
+            fi
+            go vet ./...
+
+      smoke:
+        description: End-to-end curl walkthrough against a throwaway dev server (scripts/smoke.sh)
+        explicit: true
+        dependsOn:
+          - lint
+        timeout: 5m
+        provider: exec
+        inputs:
+          command: bash scripts/smoke.sh
+
+      run:
+        description: Build and serve in dev mode (loopback bind, dev login at /login/dev)
+        explicit: true
+        dependsOn:
+          - build
+        provider: exec
+        inputs:
+          env:
+            HAUNT_BIN:
+              rslvr: binPath
+          command: '"$HAUNT_BIN"'
+          args:
+            - serve
+            - --dev
+
+      seed:
+        description: Write demo users and reservations into the local database (refuses unless --force when data exists)
+        explicit: true
+        dependsOn:
+          - build
+        provider: exec
+        inputs:
+          env:
+            HAUNT_BIN:
+              rslvr: binPath
+          command: '"$HAUNT_BIN"'
+          args:
+            - seed
+
+      clean-dirs:
+        description: Remove build directories
+        explicit: true
+        forEach:
+          item: dir
+          in:
+            rslvr: cleanDirs
+        provider: directory
+        inputs:
+          operation: rmdir
+          path:
+            expr: "dir"
+          force: true
+
+      clean-files:
+        description: Delete the local SQLite database files
+        explicit: true
+        dependsOn:
+          - clean-dirs
+        forEach:
+          item: filePath
+          in:
+            rslvr: cleanFiles
+        provider: file
+        inputs:
+          operation: delete
+          path:
+            expr: "filePath"
+
+      clean:
+        description: Remove build artifacts and the local SQLite database files
+        explicit: true
+        dependsOn:
+          - clean-dirs
+          - clean-files
+        provider: message
+        inputs:
+          message: "Removed bin/ and haunt.db* files"
+          type: success
+          destination: stderr

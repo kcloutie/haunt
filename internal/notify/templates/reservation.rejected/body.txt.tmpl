@@ -1,0 +1,7 @@
+{{if and .RecipientName (ne .RecipientName .RecipientEmail)}}Hi {{.RecipientName}},
+
+{{end}}Your reservation {{.Range.Start}} to {{.Range.End}} was not approved.
+{{if .Reason}}
+Reason: {{.Reason}}
+{{end}}
+You are welcome to request different dates.

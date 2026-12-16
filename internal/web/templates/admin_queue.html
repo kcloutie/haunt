@@ -1,0 +1,62 @@
+{{define "title"}}Admin queue &middot; Haunt{{end}}
+
+{{define "content"}}
+<h1>Reservation queue</h1>
+<p class="hint">Pending requests, oldest first. Approving over already-approved dates requires an explicit forced approval.</p>
+{{if .Flash}}<p class="alert {{.FlashClass}}" role="alert">{{.Flash}}</p>{{end}}
+
+{{with .ConflictID}}
+<div class="conflict-card" role="alertdialog" aria-label="Confirm forced approval">
+  <h2>Overlapping approved dates</h2>
+  <p>Reservation {{.}} overlaps these approved reservations:</p>
+  <ul class="conflicts">
+    {{range $.Conflicts}}<li><span title="{{.Res.Range.Start}}{{if ne .Res.Range.End .Res.Range.Start}} → {{.Res.Range.End}}{{end}}">{{humanrange .Res.Range.Start .Res.Range.End}}</span> &middot; {{.Owner}} &middot; requested {{.Res.RequestedAt.Format "Jan 2, 2006"}}</li>{{end}}
+  </ul>
+  <div class="actions">
+    <a class="btn" href="/admin/queue">Cancel</a>
+    <form method="post" action="/admin/queue/{{.}}">
+      <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+      <input type="hidden" name="action" value="approve">
+      <input type="hidden" name="force" value="1">
+      <button class="danger" type="submit">Approve anyway</button>
+    </form>
+  </div>
+</div>
+{{end}}
+
+<div class="direct-book">
+  <div>
+    <h2>Book dates directly</h2>
+    <p class="hint">Approved on save, no review needed. Use it for backfills and walk-ins.</p>
+  </div>
+  <a class="btn" href="/admin/reservations/new">Add approved dates</a>
+</div>
+
+<div class="table-wrap">
+<table class="res-table">
+<thead><tr><th>Dates</th><th>Who</th><th>Note</th><th>Requested</th><th>Overlaps</th><th>Decide</th></tr></thead>
+<tbody>
+{{range .Rows}}<tr>
+  <td><span title="{{.Res.Range.Start}}{{if ne .Res.Range.End .Res.Range.Start}} → {{.Res.Range.End}}{{end}}">{{humanrange .Res.Range.Start .Res.Range.End}}</span></td>
+  <td>{{.Owner}}</td>
+  <td>{{.Res.Note}}</td>
+  <td><span title="{{.Res.RequestedAt.Format "2006-01-02 15:04"}}">{{.Res.RequestedAt.Format "Jan 2, 2006"}}</span></td>
+  <td>{{range .Overlaps}}<div class="overlap"><span title="{{.Res.Range.Start}}{{if ne .Res.Range.End .Res.Range.Start}} → {{.Res.Range.End}}{{end}}">{{humanrange .Res.Range.Start .Res.Range.End}}</span> &middot; <span class="badge {{.Res.Status}}">{{.Res.Status}}</span> &middot; requested <span title="{{.Res.RequestedAt.Format "2006-01-02 15:04"}}">{{.Res.RequestedAt.Format "Jan 2, 2006"}}</span></div>{{else}}<span class="hint">none</span>{{end}}</td>
+  <td class="actions">
+    <form method="post" action="/admin/queue/{{.Res.ID}}">
+      <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+      <input type="hidden" name="action" value="approve">
+      <button type="submit">Approve</button>
+    </form>
+    <form method="post" action="/admin/queue/{{.Res.ID}}">
+      <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+      <input type="hidden" name="action" value="reject">
+      <input type="text" name="reason" placeholder="Reason (optional)" maxlength="500">
+      <button class="danger" type="submit">Reject</button>
+    </form>
+  </td>
+</tr>{{else}}<tr><td colspan="6" class="empty">The queue is empty.</td></tr>{{end}}
+</tbody>
+</table>
+</div>
+{{end}}

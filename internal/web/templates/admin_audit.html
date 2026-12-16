@@ -1,0 +1,26 @@
+{{define "title"}}Audit log &middot; Haunt{{end}}
+
+{{define "content"}}
+<h1>Audit log</h1>
+<p class="hint">Newest first (page {{.Page}}).</p>
+
+<div class="table-wrap">
+<table class="res-table">
+<thead><tr><th>When</th><th>Who</th><th>Action</th><th>Target</th><th>Details</th></tr></thead>
+<tbody>
+{{range .Rows}}<tr>
+  <td>{{.At.Format "2006-01-02 15:04"}}</td>
+  <td>{{.ActorName}}</td>
+  <td>{{.Action}}</td>
+  <td>{{.Entity}} {{.EntityID}}</td>
+  <td class="details">{{.Details}}</td>
+</tr>{{else}}<tr><td colspan="5" class="empty">No audit entries yet.</td></tr>{{end}}
+</tbody>
+</table>
+</div>
+
+<p class="pager">
+  {{if .Prev}}<a href="/admin/audit?page={{sub .Page 1}}">&larr; Newer</a>{{end}}
+  {{if .Next}}<a href="/admin/audit?page={{add .Page 1}}">Older &rarr;</a>{{end}}
+</p>
+{{end}}

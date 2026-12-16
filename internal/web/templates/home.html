@@ -1,0 +1,39 @@
+{{define "title"}}Cottage calendar &middot; Haunt{{end}}
+
+{{define "content"}}
+<div class="page-head"><h1>Cottage calendar</h1></div>
+<div id="home-content">{{template "home_content" .}}</div>
+{{end}}
+
+{{define "home_content"}}
+<div class="month-nav">
+  <a href="/?month={{.PrevMonth}}" aria-label="Previous month">&larr; Previous</a>
+  <a href="/?month={{.NextMonth}}" aria-label="Next month">Next &rarr;</a>
+</div>
+
+<div class="cal-wrap" data-max-span="{{.MaxSpan}}">
+  <div class="cal-months">
+    {{range $i, $m := .Months}}<section class="cal-month{{if $i}} cal-second{{end}}">
+      <h2 class="cal-month-label">{{.Label}}</h2>
+      <div class="cal-grid" role="grid" aria-label="{{$m.Label}}">
+        <div class="cal-row" role="row">{{range $.WeekdayNames}}<div class="cal-dow" role="columnheader">{{.}}</div>{{end}}</div>
+        {{range $m.Weeks}}<div class="cal-row" role="row">
+          {{range .}}<div class="cal-cell{{if not .InMonth}} out{{end}}{{if .IsToday}} today{{end}}{{if .Past}} past{{end}}{{if .State}} {{.State}}{{end}}"{{if .InMonth}} role="gridcell" data-date="{{.Date}}" title="{{.Label}}" aria-label="{{.Label}}{{if .State}}, {{.State}}{{end}}" tabindex="{{if .Focus}}0{{else}}-1{{end}}" aria-selected="false"{{if .Past}} aria-disabled="true"{{end}}{{else}} aria-hidden="true"{{end}}><span>{{.Day}}</span>{{if .Names}}<div class="cal-names">{{range .Names}}<span class="pill {{.Status}}{{if .Mine}} mine{{end}}">{{if .Mine}}You{{else}}{{.Name}}{{end}}</span>{{end}}</div>{{end}}</div>{{end}}
+        </div>{{end}}
+      </div>
+    </section>{{end}}
+  </div>
+</div>
+
+<p class="legend">
+  <span><span class="swatch pending"></span>pending</span>
+  <span><span class="swatch approved"></span>approved</span>
+</p>
+
+<h2 id="request-form-card">Request dates</h2>
+{{template "request_form" .}}
+
+<h2>Reservations</h2>
+{{template "res_table" .Reservations}}
+<p class="hint">Pending dates await an admin decision; approved dates are confirmed.</p>
+{{end}}

@@ -1,0 +1,38 @@
+{{define "title"}}My reservations &middot; Haunt{{end}}
+
+{{define "content"}}
+<h1>My reservations</h1>
+{{template "mine_list" .}}
+{{end}}
+
+{{define "mine_list"}}
+<div id="mine-list">
+{{if .Flash}}<p class="alert {{.FlashClass}}" role="alert">{{.Flash}}</p>{{end}}
+<div class="table-wrap">
+<table class="res-table">
+<thead><tr><th>Dates</th><th>Days</th><th>Status</th><th class="col-meta">Requested</th><th class="col-meta">Decision</th><th>Note</th><th>Actions</th></tr></thead>
+<tbody>
+{{range .Rows}}<tr class="{{if .Past}}past{{end}}">
+  <td><span title="{{.Start}}{{if ne .End .Start}} → {{.End}}{{end}}">{{.Dates}}</span>{{if .Rel}} <span class="hint">({{.Rel}})</span>{{end}}</td>
+  <td>{{.Days}}</td>
+  <td><span class="badge {{.Status}}">{{.Status}}</span></td>
+  <td class="col-meta">{{.Requested}}</td>
+  <td class="col-meta">{{if .Decision}}{{.Decision}}{{else}}<span class="hint">-</span>{{end}}</td>
+  <td>{{.Note}}</td>
+  <td class="actions">
+    {{if .CanCancel}}<form method="post" action="/reservations/{{.ID}}/cancel">
+      <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+      <button class="danger" type="submit">Cancel</button>
+    </form>{{end}}
+    {{if .CanDelete}}<form method="post" action="/reservations/{{.ID}}/delete">
+      <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+      <button class="danger" type="submit">Delete</button>
+    </form>{{end}}
+  </td>
+</tr>{{else}}<tr><td colspan="7" class="empty">You have no reservations yet. <a href="/request">Request dates</a>.</td></tr>{{end}}
+</tbody>
+</table>
+</div>
+<p class="hint">You can cancel a pending or approved stay (approved stays only before they start). Rejected and cancelled rows can be deleted.</p>
+</div>
+{{end}}

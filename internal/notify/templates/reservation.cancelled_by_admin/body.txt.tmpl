@@ -1,0 +1,5 @@
+{{if and .RecipientName (ne .RecipientName .RecipientEmail)}}Hi {{.RecipientName}},
+
+{{end}}An administrator ({{who .ActorName .ActorEmail}}) cancelled your reservation from {{.Range.Start}} to {{.Range.End}} ({{.Range.Days}} days).
+
+If you have questions, reply to this message.

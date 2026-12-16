@@ -1,0 +1,6 @@
+{{if and .RecipientName (ne .RecipientName .RecipientEmail)}}Hi {{.RecipientName}},
+
+{{end}}An admin force-approved the reservation {{.Range.Start}} to {{.Range.End}}. It overlaps your approved reservation(s):
+{{range .Blocked}}- {{.Start}} to {{.End}}
+{{end}}
+The admin who approved it can explain; your reservation was not cancelled.
