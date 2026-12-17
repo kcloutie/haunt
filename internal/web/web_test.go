@@ -205,6 +205,35 @@ func TestHomeRendersCalendarAndVisibleList(t *testing.T) {
 			t.Errorf("home page missing %q", want)
 		}
 	}
+	if n := strings.Count(body, `class="cal-month"`); n != 1 {
+		t.Errorf("home page renders %d calendar months, want exactly 1", n)
+	}
+	// The success fragment retargets here (HX-Retarget: #home-content), so the
+	// full page must always carry that anchor.
+	if !strings.Contains(body, `id="home-content"`) {
+		t.Error("home page missing the #home-content htmx retarget anchor")
+	}
+}
+
+func TestHomeFlashFromQuery(t *testing.T) {
+	e := newEnv(t)
+	alice := e.loginAs(t, "alice@example.com", "user")
+
+	resp, body := e.get(t, alice, "/?msg=requested", false)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d, want 200", resp.StatusCode)
+	}
+	if !strings.Contains(body, "Request sent.") || !strings.Contains(body, `class="alert success"`) {
+		t.Errorf("known msg should render a success flash:\n%s", body)
+	}
+
+	resp, body = e.get(t, alice, "/?msg=not-a-real-msg", false)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d, want 200", resp.StatusCode)
+	}
+	if strings.Contains(body, `class="alert`) {
+		t.Errorf("unknown msg must not render a flash:\n%s", body)
+	}
 }
 
 func TestHomeHXRequestReturnsFragment(t *testing.T) {
@@ -255,8 +284,8 @@ func TestRequestCreateSuccess(t *testing.T) {
 	if resp.StatusCode != http.StatusSeeOther {
 		t.Fatalf("status = %d, want 303", resp.StatusCode)
 	}
-	if loc := resp.Header.Get("Location"); loc != "/mine" {
-		t.Errorf("Location = %q, want /mine", loc)
+	if loc := resp.Header.Get("Location"); loc != "/?msg=requested" {
+		t.Errorf("Location = %q, want /?msg=requested", loc)
 	}
 
 	resp, body := e.postForm(t, alice, "/request", true, map[string]string{
@@ -265,8 +294,17 @@ func TestRequestCreateSuccess(t *testing.T) {
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("status = %d, want 200", resp.StatusCode)
 	}
-	if !strings.Contains(body, "An admin will review it") {
-		t.Errorf("HX success should render confirmation fragment:\n%s", body)
+	if got := resp.Header.Get("HX-Retarget"); got != "#home-content" {
+		t.Errorf("HX-Retarget = %q, want #home-content", got)
+	}
+	if got := resp.Header.Get("HX-Reswap"); got != "innerHTML" {
+		t.Errorf("HX-Reswap = %q, want innerHTML", got)
+	}
+	if !strings.Contains(body, "Request sent.") || !strings.Contains(body, `class="cal-grid"`) {
+		t.Errorf("HX success should re-render the calendar with a flash:\n%s", body)
+	}
+	if strings.Contains(body, "<!doctype html>") {
+		t.Errorf("HX success should render a fragment, not a full page")
 	}
 
 	visible, err := e.svc.ListVisible(context.Background(), aliceID)

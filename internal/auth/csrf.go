@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/subtle"
 	"encoding/hex"
@@ -21,6 +22,11 @@ const CSRFHeader = "X-CSRF-Token"
 // double-submit token.
 const CSRFFormField = "csrf_token"
 
+// csrfCtxKey carries a freshly minted token to handlers on the same request
+// that set the cookie, so first-visit pages render a usable token instead of
+// an empty one whose form submit would 403.
+type csrfCtxKey struct{}
+
 // CSRF issues a double-submit token on safe requests and requires the header
 // (or form field) to match the cookie on unsafe ones.
 func CSRF(secure bool) func(http.Handler) http.Handler {
@@ -33,6 +39,7 @@ func CSRF(secure bool) func(http.Handler) http.Handler {
 				if token == "" {
 					token = newCSRFToken()
 					http.SetCookie(w, csrfCookie(token, secure))
+					r = r.WithContext(context.WithValue(r.Context(), csrfCtxKey{}, token))
 				}
 			default:
 				sent := r.Header.Get(CSRFHeader)
@@ -54,8 +61,13 @@ func CSRF(secure bool) func(http.Handler) http.Handler {
 }
 
 // CSRFToken returns the request's current CSRF token, or "" when absent.
-// Templates render this value into a <meta name="csrf-token"> tag.
+// Templates render this value into a <meta name="csrf-token"> tag and hidden
+// form fields. On the safe request that first mints the token, it reads from
+// the context (the cookie is only on the response).
 func CSRFToken(r *http.Request) string {
+	if t, ok := r.Context().Value(csrfCtxKey{}).(string); ok && t != "" {
+		return t
+	}
 	c, err := r.Cookie(CSRFCookieName)
 	if err != nil {
 		return ""

@@ -29,10 +29,3 @@
 <p class="hint">Whole days, inclusive. Up to 30 days per request. Overlapping requests are allowed; an admin resolves conflicts.</p>
 </div>
 {{end}}
-
-{{define "request_done"}}
-<div id="request-form">
-<p class="alert success">Requested {{.Range.Start}}{{if ne .Range.End .Range.Start}} &rarr; {{.Range.End}}{{end}}. An admin will review it.</p>
-<p><a href="/mine">My reservations</a> &middot; <a href="/">back to the calendar</a></p>
-</div>
-{{end}}

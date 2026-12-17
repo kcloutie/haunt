@@ -29,7 +29,7 @@ var staticFS embed.FS
 // pageNames are the full-page templates; each parses together with layout
 // and partials into its own template set so "content" definitions never
 // collide.
-var pageNames = []string{"login", "home", "request", "mine",
+var pageNames = []string{"login", "home", "mine",
 	"admin_queue", "admin_direct_new", "admin_users", "admin_audit", "admin_email"}
 
 // devTemplateDirs are tried in order when --dev disk reload is on: repo
@@ -75,7 +75,6 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	gate := auth.RequireAuth(h.deps.Sessions)
 
 	mux.Handle("GET /", gate(http.HandlerFunc(h.Home)))
-	mux.Handle("GET /request", gate(http.HandlerFunc(h.RequestForm)))
 	mux.Handle("POST /request", gate(http.HandlerFunc(h.CreateRequest)))
 	mux.Handle("GET /mine", gate(http.HandlerFunc(h.Mine)))
 	mux.Handle("POST /reservations/{id}/cancel", gate(http.HandlerFunc(h.Cancel)))

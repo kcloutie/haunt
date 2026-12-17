@@ -2,17 +2,15 @@ package web
 
 import (
 	"net/http"
-	"time"
 
 	"github.com/kcloutier/haunt/internal/auth"
 	"github.com/kcloutier/haunt/internal/domain"
-	"github.com/kcloutier/haunt/internal/store"
 )
 
-// formFields is the request-form state shared by the standalone /request page
-// and the copy folded under the home calendar. Embedding it in both views lets
-// one request_form template render from either. Today seeds the date inputs'
-// min attribute so past days cannot be picked.
+// formFields is the request-form state folded under the home calendar. It is
+// embedded in homeView so one request_form template renders from either the
+// full page or its htmx fragment. Today seeds the date inputs' min attribute
+// so past days cannot be picked.
 type formFields struct {
 	Start string
 	End   string
@@ -21,61 +19,47 @@ type formFields struct {
 	Today string // YYYY-MM-DD; date-input min and JS past-cell floor
 }
 
-type requestView struct {
-	User         *store.User
-	CSRF         string
-	Active       string // nav tab key ("request")
-	PendingCount int    // number of pending items for the nav badge
-	formFields
-}
-
-// RequestForm serves GET /request: the blank request form (or an htmx
-// fragment of it).
-func (h *Handler) RequestForm(w http.ResponseWriter, r *http.Request) {
-	view := requestView{User: auth.UserFrom(r.Context()), CSRF: h.csrf(r), Active: "request",
-		PendingCount: h.pendingBadge(r), formFields: h.formState()}
-	if isHX(r) {
-		h.renderFragment(w, "request", "request_form", http.StatusOK, view)
-		return
-	}
-	h.renderPage(w, "request", http.StatusOK, view)
-}
-
-// formState seeds a blank request form with today's date for the min attrs.
-func (h *Handler) formState() formFields {
-	return formFields{Today: dateOf(time.Now().In(h.deps.Cfg.Location()))}
-}
-
-// CreateRequest handles POST /request. Validation failures re-render the
-// form fragment with a 422 so htmx swaps the error in inline; success
-// renders the confirmation fragment for htmx and 303s plain browsers to
-// /mine. Service error messages are already user-facing (they only contain
-// dates and limits).
+// CreateRequest handles POST /request. Validation failures re-render the form
+// fragment with a 422 so htmx swaps the error in place, keeping the submitted
+// values for inline correction. Success re-renders the whole calendar fragment
+// (HX-Retarget) so the new pending dates appear on the grid immediately; plain
+// browsers get redirected to / with a success flash. Service error messages are
+// already user-facing (they only contain dates and limits).
 func (h *Handler) CreateRequest(w http.ResponseWriter, r *http.Request) {
 	user := auth.UserFrom(r.Context())
 	start := r.FormValue("start")
 	end := r.FormValue("end")
 	note := r.FormValue("note")
 
-	view := requestView{User: user, CSRF: h.csrf(r), Active: "request",
-		PendingCount: h.pendingBadge(r),
-		formFields:   formFields{Start: start, End: end, Note: note, Today: dateOf(time.Now().In(h.deps.Cfg.Location()))}}
-
-	created, err := h.deps.Reservations.CreateRequest(r.Context(), user.ID,
+	_, err := h.deps.Reservations.CreateRequest(r.Context(), user.ID,
 		domain.DateRange{Start: start, End: end}, note)
+
+	view, ok := h.buildHomeView(r)
+	if !ok {
+		http.Error(w, "list reservations", http.StatusInternalServerError)
+		return
+	}
+
 	if err != nil {
+		view.Start, view.End, view.Note = start, end, note // keep values for fixing inline
 		view.Error = "Could not submit your request: " + err.Error()
 		if isHX(r) {
-			h.renderFragment(w, "request", "request_form", http.StatusUnprocessableEntity, view)
+			h.renderFragment(w, "home", "request_form", http.StatusUnprocessableEntity, view)
 			return
 		}
-		h.renderPage(w, "request", http.StatusUnprocessableEntity, view)
+		h.renderPage(w, "home", http.StatusUnprocessableEntity, view)
 		return
 	}
 
+	view.Flash, view.FlashClass = homeFlashMessages["requested"][0], homeFlashMessages["requested"][1]
 	if isHX(r) {
-		h.renderFragment(w, "request", "request_done", http.StatusOK, created)
+		// innerHTML, not outerHTML: the #home-content wrapper lives only in the
+		// full page shell, so an outerHTML swap would consume the anchor and
+		// every later submit would retarget to a missing element.
+		w.Header().Set("HX-Retarget", "#home-content")
+		w.Header().Set("HX-Reswap", "innerHTML")
+		h.renderFragment(w, "home", "home_content", http.StatusOK, view)
 		return
 	}
-	redirectHX(w, r, "/mine")
+	http.Redirect(w, r, "/?msg=requested", http.StatusSeeOther)
 }

@@ -38,16 +38,13 @@ type Deps struct {
 	Store        *store.Store
 }
 
-// securityHeaders sets baseline response headers on every route. Styles
-// allow inline only in dev mode because the dev login page uses inline
-// styles; production keeps style-src 'self' and ships no inline styles.
-// Production also sends HSTS: TLS terminates at the hosting proxy, so the
-// header is what keeps browsers on HTTPS.
+// securityHeaders sets baseline response headers on every route. No page uses
+// inline styles (the dev login links /static/app.css like everything else, and
+// layout.html disables htmx's injected indicator styles), so style-src stays
+// 'self' in every environment. Production also sends HSTS: TLS terminates at
+// the hosting proxy, so the header is what keeps browsers on HTTPS.
 func securityHeaders(dev bool) func(http.Handler) http.Handler {
 	csp := "default-src 'self'; script-src 'self'; style-src 'self'; frame-ancestors 'none'"
-	if dev {
-		csp = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'"
-	}
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			h := w.Header()

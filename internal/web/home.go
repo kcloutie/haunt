@@ -68,8 +68,8 @@ type resRow struct {
 }
 
 // monthView is one rendered calendar month: its heading plus six weeks.
-// Home shows two side by side on wide screens; the second is CSS-hidden
-// on small ones.
+// The page shows a single month at a time; the arrows in home.html move
+// between months.
 type monthView struct {
 	Label string // "June 2027"
 	Weeks [][]dayCell
@@ -80,6 +80,8 @@ type homeView struct {
 	CSRF         string
 	Active       string // nav tab key ("calendar")
 	Months       []monthView
+	Flash        string // short banner text; empty when nothing to report
+	FlashClass   string // "success" or "error"
 	PrevMonth    string // YYYY-MM for the nav links
 	NextMonth    string
 	WeekdayNames []string
@@ -89,16 +91,43 @@ type homeView struct {
 	formFields       // the request form folded under the calendar
 }
 
+// homeFlashMessages maps ?msg= keys to banner text on the calendar page. Only
+// these fixed strings are ever rendered, so the query parameter cannot inject
+// content.
+var homeFlashMessages = map[string][2]string{
+	"requested": {"Request sent. You'll hear back once it's decided.", "success"},
+}
+
 // Home serves GET /: month calendar plus the list of visible reservations.
 // ?month=YYYY-MM picks the month; invalid or missing values show today's.
 func (h *Handler) Home(w http.ResponseWriter, r *http.Request) {
+	view, ok := h.buildHomeView(r)
+	if !ok {
+		http.Error(w, "list reservations", http.StatusInternalServerError)
+		return
+	}
+	if msg, ok := homeFlashMessages[r.URL.Query().Get("msg")]; ok {
+		view.Flash, view.FlashClass = msg[0], msg[1]
+	}
+	if isHX(r) {
+		h.renderFragment(w, "home", "home_content", http.StatusOK, view)
+		return
+	}
+	h.renderPage(w, "home", http.StatusOK, view)
+}
+
+// buildHomeView assembles the calendar page (or its htmx fragment): one month
+// of pending-aware shading plus an empty request form folded underneath.
+// CreateRequest re-renders it on success so the calendar shows the new pending
+// dates immediately. The bool is false when the reservation list fails and the
+// caller must answer 500.
+func (h *Handler) buildHomeView(r *http.Request) (homeView, bool) {
 	user := auth.UserFrom(r.Context())
 	ctx := r.Context()
 
 	visible, err := h.deps.Reservations.ListVisible(ctx, user.ID)
 	if err != nil {
-		http.Error(w, "list reservations", http.StatusInternalServerError)
-		return
+		return homeView{}, false
 	}
 
 	loc := h.deps.Cfg.Location()
@@ -111,22 +140,16 @@ func (h *Handler) Home(w http.ResponseWriter, r *http.Request) {
 		User:         user,
 		CSRF:         h.csrf(r),
 		Active:       "calendar",
-		Months:       []monthView{buildMonth(first, today, visible, names, user.ID), buildMonth(first.AddDate(0, 1, 0), today, visible, names, user.ID)},
+		Months:       []monthView{buildMonth(first, today, visible, names, user.ID)},
 		WeekdayNames: weekdayNames,
 		Reservations: toRows(visible, user.ID, today, names),
 		MaxSpan:      domain.MaxRangeDays,
 		PendingCount: h.pendingBadge(r),
 		formFields:   formFields{Today: today},
 	}
-	// The window shows [month, month+1]; arrows shift it one month at a time.
 	view.PrevMonth = first.AddDate(0, -1, 0).Format("2006-01")
 	view.NextMonth = first.AddDate(0, 1, 0).Format("2006-01")
-
-	if isHX(r) {
-		h.renderFragment(w, "home", "home_content", http.StatusOK, view)
-		return
-	}
-	h.renderPage(w, "home", http.StatusOK, view)
+	return view, true
 }
 
 // monthParam parses ?month=YYYY-MM, defaulting to the month of today.

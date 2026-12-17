@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="csrf-token" content="{{.CSRF}}">
+<meta name="htmx-config" content='{"includeIndicatorStyles": false}'>
 <title>{{block "title" .}}Haunt{{end}}</title>
 <link rel="stylesheet" href="/static/app.css">
 <script src="/static/htmx.min.js" defer></script>
@@ -15,7 +16,6 @@
   {{if .User}}
   <nav>
     <a href="/"{{if eq .Active "calendar"}} class="on"{{end}}>Calendar</a>
-    <a href="/request"{{if eq .Active "request"}} class="on"{{end}}>Request dates</a>
     <a href="/mine"{{if eq .Active "mine"}} class="on"{{end}}>My reservations</a>
     {{if eq .User.Role "admin"}}<a href="/admin/queue"{{if eq .Active "admin"}} class="on"{{end}}>Admin{{if .PendingCount}} <span class="nav-badge">{{.PendingCount}}</span>{{end}}</a>{{end}}
   </nav>

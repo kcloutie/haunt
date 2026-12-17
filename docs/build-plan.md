@@ -298,8 +298,7 @@ Pages (HTML, htmx fragments when the `HX-Request` header is present):
 
 | Route | Who | Purpose |
 |---|---|---|
-| `GET /` | signed-in | Month calendar + list of visible (pending/approved) reservations |
-| `GET /request` | signed-in | Request form (date pickers, note) |
+| `GET /` | signed-in | Month calendar + inline request form + list of visible (pending/approved) reservations; `POST /request` re-renders the calendar fragment so new pending dates show immediately |
 | `GET /mine` | signed-in | Own reservations incl. rejected/cancelled, cancel/delete buttons |
 | `GET /login`, `/auth/...` | public | OAuth flow above |
 | `GET /admin/queue` | admin | Pending queue oldest-first with overlap annotations, approve/reject, force confirm dialog |
