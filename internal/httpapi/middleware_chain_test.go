@@ -290,6 +290,9 @@ func TestSecurityHeaders(t *testing.T) {
 			if !strings.Contains(csp, "frame-ancestors 'none'") {
 				t.Errorf("CSP missing frame-ancestors: %q", csp)
 			}
+			if !strings.Contains(csp, "style-src 'self'") || strings.Contains(csp, "unsafe-inline") {
+				t.Errorf("CSP must keep style-src 'self' with no inline styles, dev or prod: %q", csp)
+			}
 			if got := resp.Header.Get("X-Frame-Options"); got != "DENY" {
 				t.Errorf("X-Frame-Options = %q, want DENY", got)
 			}

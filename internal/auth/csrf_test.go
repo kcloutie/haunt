@@ -3,6 +3,7 @@ package auth_test
 import (
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/kcloutier/haunt/internal/auth"
@@ -120,5 +121,50 @@ func TestCSRFTokenFromRequest(t *testing.T) {
 	req.AddCookie(&http.Cookie{Name: auth.CSRFCookieName, Value: "tok"})
 	if got := auth.CSRFToken(req); got != "tok" {
 		t.Errorf("CSRFToken = %q, want tok", got)
+	}
+}
+
+// A form rendered on the very first page load (no cookie yet) must carry the
+// token being set on that same response, or its submit would 403.
+func TestCSRFFirstLoadTokenVisibleToHandler(t *testing.T) {
+	var seen string
+	mw := auth.CSRF(false)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		seen = auth.CSRFToken(r)
+		w.WriteHeader(http.StatusOK)
+	}))
+	srv := httptest.NewServer(mw)
+	defer srv.Close()
+
+	resp, err := srv.Client().Get(srv.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+
+	var cookie string
+	for _, c := range resp.Cookies() {
+		if c.Name == auth.CSRFCookieName {
+			cookie = c.Value
+		}
+	}
+	if cookie == "" {
+		t.Fatal("no csrf cookie issued on GET")
+	}
+	if seen != cookie {
+		t.Errorf("handler saw token %q, want the minted cookie value %q", seen, cookie)
+	}
+
+	// The rendered-form flow: replay that token as a form field with the cookie.
+	req, _ := http.NewRequest(http.MethodPost, srv.URL,
+		strings.NewReader(auth.CSRFFormField+"="+seen))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.AddCookie(&http.Cookie{Name: auth.CSRFCookieName, Value: cookie})
+	postResp, err := srv.Client().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer postResp.Body.Close()
+	if postResp.StatusCode != http.StatusOK {
+		t.Errorf("first-load form submit = %d, want 200", postResp.StatusCode)
 	}
 }

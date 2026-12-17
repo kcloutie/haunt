@@ -103,7 +103,89 @@ func TestDevLoginRejectsMissingEmail(t *testing.T) {
 	dl.ServeHTTP(rec, req)
 
 	if rec.Code != http.StatusBadRequest {
-		t.Errorf("status = %d, want 400", rec.Code)
+		t.Fatalf("status = %d, want 400", rec.Code)
+	}
+	body := rec.Body.String()
+	if !strings.Contains(body, "Enter a valid email address.") {
+		t.Errorf("400 response should re-render the form with an inline error:\n%s", body)
+	}
+	if !strings.Contains(body, `name="email"`) {
+		t.Errorf("400 response should keep the sign-in form:\n%s", body)
+	}
+}
+
+func TestDevLoginGETListsExistingUsers(t *testing.T) {
+	st := newStore(t)
+	sm := auth.NewSessionManager(st, time.Hour, false)
+	dl := auth.NewDevLogin(st, sm, nil)
+
+	ctx := context.Background()
+	if _, err := st.CreateUser(ctx, "alice@example.com", "Alice", "", "user"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.CreateUser(ctx, "admin@example.com", "Adm", "", "admin"); err != nil {
+		t.Fatal(err)
+	}
+
+	req := httptest.NewRequest(http.MethodGet, "/login/dev", nil)
+	rec := httptest.NewRecorder()
+	dl.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200", rec.Code)
+	}
+	body := rec.Body.String()
+	if !strings.Contains(body, "dev-users") {
+		t.Errorf("existing users should render quick-pick buttons:\n%s", body)
+	}
+	if !strings.Contains(body, "Alice</button>") {
+		t.Errorf("quick-pick button missing for Alice:\n%s", body)
+	}
+	if !strings.Contains(body, "Adm (admin)</button>") {
+		t.Errorf("admin quick-pick button should mark the role:\n%s", body)
+	}
+	// Every quick-pick form posts its own CSRF token alongside the email.
+	if n := strings.Count(body, `name="csrf_token"`); n < 3 {
+		t.Errorf("expected a csrf_token per quick-pick form plus the manual form, got %d", n)
+	}
+}
+
+func TestDevLoginQuickPickReusesExistingUser(t *testing.T) {
+	st := newStore(t)
+	sm := auth.NewSessionManager(st, time.Hour, false)
+	dl := auth.NewDevLogin(st, sm, nil)
+
+	ctx := context.Background()
+	created, err := st.CreateUser(ctx, "alice@example.com", "Alice", "", "user")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// The quick-pick form submits only email (plus CSRF, enforced by middleware).
+	form := url.Values{"email": {"alice@example.com"}}
+	req := httptest.NewRequest(http.MethodPost, "/login/dev", strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	rec := httptest.NewRecorder()
+	dl.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("status = %d, want 303", rec.Code)
+	}
+	var session string
+	for _, c := range rec.Result().Cookies() {
+		if c.Name == auth.SessionCookieName {
+			session = c.Value
+		}
+	}
+	if session == "" {
+		t.Fatal("no session cookie issued")
+	}
+	u, err := st.GetUserByEmail(ctx, "alice@example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if u.ID != created.ID || u.Name != "Alice" {
+		t.Errorf("quick-pick must reuse the existing user, got id=%d name=%q", u.ID, u.Name)
 	}
 }
 

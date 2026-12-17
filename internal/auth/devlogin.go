@@ -29,30 +29,73 @@ func NewDevLogin(s *store.Store, sm *SessionManager, admins []string) *DevLogin 
 	return &DevLogin{store: s, sessions: sm, admins: set}
 }
 
+// devLoginForm is a standalone page (auth cannot import web without an import
+// cycle) but links the app stylesheet so it follows the same theme. Inline
+// styles are forbidden: the production CSP blocks them. Quick-pick buttons
+// post their own single email field, so they live in separate forms from the
+// typed-email input. The CSRF middleware guards the unsafe method; the hidden
+// field echoes the double-submit token for plain browser posts.
 var devLoginForm = template.Must(template.New("dev").Parse(`<!doctype html>
-<html><head><title>Haunt dev login</title></head>
-<body style="font-family:sans-serif;max-width:24rem;margin:4rem auto">
-<h1>DEV MODE login</h1>
-<form method="post" action="/login/dev">
-<input type="hidden" name="csrf_token" value="{{.CSRF}}">
-<p><label>Email<br><input name="email" type="email" required autofocus></label></p>
-<p><label>Name<br><input name="name"></label></p>
-<button type="submit">Sign in</button>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dev login &middot; Haunt</title>
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<main class="login-card dev-login">
+<h1>Haunt</h1>
+<p class="dev-note">Dev mode: no passwords. Emails in the config admin set sign in as admins.</p>
+{{if .Error}}<p class="alert error" role="alert">{{.Error}}</p>{{end}}
+{{if .Users}}
+<div class="dev-users">
+  {{range .Users}}<form method="post" action="/login/dev"><input type="hidden" name="csrf_token" value="{{$.CSRF}}"><input type="hidden" name="email" value="{{.Email}}">
+  <button type="submit">{{if .Name}}{{.Name}}{{else}}{{.Email}}{{end}}{{if eq .Role "admin"}} (admin){{end}}</button></form>{{end}}
+</div>
+<p class="hint">or sign in as another email</p>
+{{end}}
+<form method="post" action="/login/dev" class="dev-email">
+  <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+  <label>Email<input type="email" name="email" value="{{.Email}}" placeholder="you@example.com" required autofocus></label>
+  <label>Name<input type="text" name="name" placeholder="optional, for new accounts"></label>
+  <button type="submit">Sign in</button>
 </form>
-<p><small>No OAuth needed in dev mode. Emails listed in the config admin set
-sign in as admins.</small></p>
-</body></html>`))
+<p class="hint"><a href="/login">Back to normal login</a></p>
+</main>
+</body>
+</html>`))
 
-// ServeHTTP renders the form on GET and logs in on POST. The CSRF middleware
-// guards the unsafe method; the hidden form field echoes the double-submit
-// token for plain (non-htmx) browser posts.
+// devLoginData builds the template data for GET and inline-error re-renders.
+// The user list is best-effort: a failed read only hides the quick-pick
+// buttons on this dev-only page. Typed email is echoed so a failed submit
+// keeps what the user entered.
+func (d *DevLogin) devLoginData(r *http.Request, email, errMsg string) map[string]any {
+	data := map[string]any{"CSRF": CSRFToken(r), "Email": email, "Error": errMsg}
+	users, err := d.store.ListUsers(r.Context())
+	if err != nil {
+		slog.WarnContext(r.Context(), "dev login quick-pick list failed", "err", err)
+		return data
+	}
+	data["Users"] = users
+	return data
+}
+
+func (d *DevLogin) render(w http.ResponseWriter, r *http.Request, status int, data map[string]any) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(status)
+	if err := devLoginForm.Execute(w, data); err != nil {
+		slog.Error("dev login render", "err", err)
+	}
+}
+
+// ServeHTTP renders the form on GET and logs in on POST. Invalid input
+// re-renders the form with an inline error at 400/403 instead of a bare
+// error page.
 func (d *DevLogin) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		if err := devLoginForm.Execute(w, struct{ CSRF string }{CSRFToken(r)}); err != nil {
-			slog.Error("dev login: render", "err", err)
-		}
+		d.render(w, r, http.StatusOK, d.devLoginData(r, "", ""))
 	case http.MethodPost:
 		d.login(w, r)
 	default:
@@ -68,7 +111,7 @@ func (d *DevLogin) login(w http.ResponseWriter, r *http.Request) {
 	}
 	email := strings.ToLower(strings.TrimSpace(r.FormValue("email")))
 	if email == "" || !strings.Contains(email, "@") {
-		http.Error(w, "email is required", http.StatusBadRequest)
+		d.render(w, r, http.StatusBadRequest, d.devLoginData(r, r.FormValue("email"), "Enter a valid email address."))
 		return
 	}
 
@@ -87,7 +130,7 @@ func (d *DevLogin) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if user.Disabled {
-		http.Error(w, "account disabled", http.StatusForbidden)
+		d.render(w, r, http.StatusForbidden, d.devLoginData(r, email, "That account is disabled."))
 		return
 	}
 

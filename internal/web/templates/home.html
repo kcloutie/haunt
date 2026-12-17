@@ -11,18 +11,18 @@
   <a href="/?month={{.NextMonth}}" aria-label="Next month">Next &rarr;</a>
 </div>
 
+{{if .Flash}}<p class="alert {{.FlashClass}}" role="alert">{{.Flash}}</p>{{end}}
+
 <div class="cal-wrap" data-max-span="{{.MaxSpan}}">
-  <div class="cal-months">
-    {{range $i, $m := .Months}}<section class="cal-month{{if $i}} cal-second{{end}}">
-      <h2 class="cal-month-label">{{.Label}}</h2>
-      <div class="cal-grid" role="grid" aria-label="{{$m.Label}}">
-        <div class="cal-row" role="row">{{range $.WeekdayNames}}<div class="cal-dow" role="columnheader">{{.}}</div>{{end}}</div>
-        {{range $m.Weeks}}<div class="cal-row" role="row">
-          {{range .}}<div class="cal-cell{{if not .InMonth}} out{{end}}{{if .IsToday}} today{{end}}{{if .Past}} past{{end}}{{if .State}} {{.State}}{{end}}"{{if .InMonth}} role="gridcell" data-date="{{.Date}}" title="{{.Label}}" aria-label="{{.Label}}{{if .State}}, {{.State}}{{end}}" tabindex="{{if .Focus}}0{{else}}-1{{end}}" aria-selected="false"{{if .Past}} aria-disabled="true"{{end}}{{else}} aria-hidden="true"{{end}}><span>{{.Day}}</span>{{if .Names}}<div class="cal-names">{{range .Names}}<span class="pill {{.Status}}{{if .Mine}} mine{{end}}">{{if .Mine}}You{{else}}{{.Name}}{{end}}</span>{{end}}</div>{{end}}</div>{{end}}
-        </div>{{end}}
-      </div>
-    </section>{{end}}
-  </div>
+  {{with index .Months 0}}<section class="cal-month">
+    <h2 class="cal-month-label">{{.Label}}</h2>
+    <div class="cal-grid" role="grid" aria-label="{{.Label}}">
+      <div class="cal-row" role="row">{{range $.WeekdayNames}}<div class="cal-dow" role="columnheader">{{.}}</div>{{end}}</div>
+      {{range .Weeks}}<div class="cal-row" role="row">
+        {{range .}}<div class="cal-cell{{if not .InMonth}} out{{end}}{{if .IsToday}} today{{end}}{{if .Past}} past{{end}}{{if .State}} {{.State}}{{end}}"{{if .InMonth}} role="gridcell" data-date="{{.Date}}" title="{{.Label}}" aria-label="{{.Label}}{{if .State}}, {{.State}}{{end}}" tabindex="{{if .Focus}}0{{else}}-1{{end}}" aria-selected="false"{{if .Past}} aria-disabled="true"{{end}}{{else}} aria-hidden="true"{{end}}><span>{{.Day}}</span>{{if .Names}}<div class="cal-names">{{range .Names}}<span class="pill {{.Status}}{{if .Mine}} mine{{end}}">{{if .Mine}}You{{else}}{{.Name}}{{end}}</span>{{end}}</div>{{end}}</div>{{end}}
+      </div>{{end}}
+    </div>
+  </section>{{end}}
 </div>
 
 <p class="legend">
