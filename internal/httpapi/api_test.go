@@ -180,6 +180,7 @@ func TestAPIReservationLifecycle(t *testing.T) {
 
 	status, res := env.call(t, owner, http.MethodPost, "/api/v1/reservations", map[string]any{
 		"start_date": "2030-07-01", "end_date": "2030-07-03", "note": "quiet week",
+		"rules_version": 1,
 	})
 	if status != http.StatusCreated {
 		t.Fatalf("create = %d, want 201", status)
@@ -249,7 +250,7 @@ func TestAPIQueueConflictForceAndReject(t *testing.T) {
 	}
 
 	status, pending := env.call(t, user, http.MethodPost, "/api/v1/reservations", map[string]any{
-		"start_date": "2030-09-14", "end_date": "2030-09-20",
+		"start_date": "2030-09-14", "end_date": "2030-09-20", "rules_version": 1,
 	})
 	if status != http.StatusCreated {
 		t.Fatalf("user request = %d, want 201", status)
@@ -277,7 +278,7 @@ func TestAPIQueueConflictForceAndReject(t *testing.T) {
 
 	// Reject a second request with a reason; owner sees the rejected row.
 	status, second := env.call(t, user, http.MethodPost, "/api/v1/reservations", map[string]any{
-		"start_date": "2030-11-01", "end_date": "2030-11-02",
+		"start_date": "2030-11-01", "end_date": "2030-11-02", "rules_version": 1,
 	})
 	if status != http.StatusCreated {
 		t.Fatalf("second request = %d, want 201", status)
@@ -354,7 +355,7 @@ func TestAPIListFilters(t *testing.T) {
 
 	for _, rng := range [][2]string{{"2030-07-01", "2030-07-05"}, {"2030-08-01", "2030-08-02"}} {
 		if status, _ := env.call(t, user, http.MethodPost, "/api/v1/reservations", map[string]any{
-			"start_date": rng[0], "end_date": rng[1],
+			"start_date": rng[0], "end_date": rng[1], "rules_version": 1,
 		}); status != http.StatusCreated {
 			t.Fatalf("create %v = %d, want 201", rng, status)
 		}
@@ -377,6 +378,60 @@ func TestAPIListFilters(t *testing.T) {
 	}
 	if status, _ := env.call(t, user, http.MethodGet, "/api/v1/reservations?from=nope", nil); status != http.StatusBadRequest {
 		t.Fatalf("bad from = %d, want 400", status)
+	}
+}
+
+func TestAPIRulesAck(t *testing.T) {
+	env := newAPIEnv(t)
+	user := env.loginAs(t, "pleb@example.com", "user")
+
+	// Any signed-in user can read the current rules to acknowledge them.
+	status, rules := env.call(t, user, http.MethodGet, "/api/v1/rules", nil)
+	if status != http.StatusOK || rules["version"] != float64(1) || rules["body"] == "" {
+		t.Fatalf("GET /api/v1/rules = %d %v, want 200 version 1 with body", status, rules)
+	}
+
+	// A request without an acknowledgment is rejected.
+	if status, body := env.call(t, user, http.MethodPost, "/api/v1/reservations",
+		map[string]any{"start_date": "2030-07-01", "end_date": "2030-07-02"}); status != http.StatusBadRequest || body["error"] == nil {
+		t.Fatalf("create without ack = %d %v, want 400 with error", status, body)
+	}
+
+	// A request acknowledging a stale version is rejected with 409.
+	if status, body := env.call(t, user, http.MethodPost, "/api/v1/reservations",
+		map[string]any{"start_date": "2030-07-01", "end_date": "2030-07-02", "rules_version": 99}); status != http.StatusConflict || body["error"] == nil {
+		t.Fatalf("create with stale ack = %d %v, want 409 with error", status, body)
+	}
+
+	// The current version lands and is echoed on the row.
+	status, res := env.call(t, user, http.MethodPost, "/api/v1/reservations",
+		map[string]any{"start_date": "2030-07-01", "end_date": "2030-07-02", "rules_version": 1})
+	if status != http.StatusCreated || res["rules_version"] != float64(1) {
+		t.Fatalf("create with ack = %d %v, want 201 rules_version 1", status, res)
+	}
+	id := int64(res["id"].(float64))
+
+	// Admins edit the rules; the version bumps.
+	if _, err := env.st.UpdateRules(t.Context(), "Quiet hours after 10pm."); err != nil {
+		t.Fatalf("UpdateRules: %v", err)
+	}
+
+	// The pending request now carries a stale agreement; approving it fails.
+	admin := env.loginAs(t, "root@example.com", "admin")
+	if status, body := env.call(t, admin, http.MethodPost, "/api/v1/reservations/"+itoa(id)+"/approve",
+		map[string]any{}); status != http.StatusConflict || body["error"] == nil {
+		t.Fatalf("approve stale ack = %d %v, want 409 with error", status, body)
+	}
+
+	// A fresh request under the new version is approvable again.
+	status, res = env.call(t, user, http.MethodPost, "/api/v1/reservations",
+		map[string]any{"start_date": "2030-07-10", "end_date": "2030-07-11", "rules_version": 2})
+	if status != http.StatusCreated || res["rules_version"] != float64(2) {
+		t.Fatalf("re-ack create = %d %v, want 201 rules_version 2", status, res)
+	}
+	if status, _ := env.call(t, admin, http.MethodPost, "/api/v1/reservations/"+itoa(int64(res["id"].(float64)))+"/approve",
+		map[string]any{}); status != http.StatusOK {
+		t.Fatalf("approve fresh ack = %d, want 200", status)
 	}
 }
 

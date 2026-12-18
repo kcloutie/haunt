@@ -129,6 +129,10 @@ func (h *Handler) buildHomeView(r *http.Request) (homeView, bool) {
 	if err != nil {
 		return homeView{}, false
 	}
+	rules, err := h.deps.Reservations.Rules(ctx)
+	if err != nil {
+		return homeView{}, false
+	}
 
 	loc := h.deps.Cfg.Location()
 	today := dateOf(time.Now().In(loc))
@@ -145,7 +149,11 @@ func (h *Handler) buildHomeView(r *http.Request) (homeView, bool) {
 		Reservations: toRows(visible, user.ID, today, names),
 		MaxSpan:      domain.MaxRangeDays,
 		PendingCount: h.pendingBadge(r),
-		formFields:   formFields{Today: today},
+		formFields: formFields{
+			Today:        today,
+			RulesBody:    rules.Body,
+			RulesVersion: rules.Version,
+		},
 	}
 	view.PrevMonth = first.AddDate(0, -1, 0).Format("2006-01")
 	view.NextMonth = first.AddDate(0, 1, 0).Format("2006-01")

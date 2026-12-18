@@ -2,6 +2,7 @@ package web
 
 import (
 	"net/http"
+	"strconv"
 
 	"github.com/kcloutier/haunt/internal/auth"
 	"github.com/kcloutier/haunt/internal/domain"
@@ -10,13 +11,31 @@ import (
 // formFields is the request-form state folded under the home calendar. It is
 // embedded in homeView so one request_form template renders from either the
 // full page or its htmx fragment. Today seeds the date inputs' min attribute
-// so past days cannot be picked.
+// so past days cannot be picked. RulesBody/RulesVersion carry the current
+// house rules into the form so the guest reads and acknowledges the exact
+// version being submitted.
 type formFields struct {
-	Start string
-	End   string
-	Note  string
-	Error string
-	Today string // YYYY-MM-DD; date-input min and JS past-cell floor
+	Start        string
+	End          string
+	Note         string
+	Error        string
+	Today        string // YYYY-MM-DD; date-input min and JS past-cell floor
+	RulesBody    string
+	RulesVersion int64
+}
+
+// rulesAck reads the form's acknowledgment: the hidden rendered version plus
+// the required checkbox. An unchecked box is ack 0 no matter what version was
+// rendered, so tampering with the hidden field alone cannot bypass the gate.
+func rulesAck(r *http.Request) int64 {
+	if r.FormValue("accept") != "on" {
+		return 0
+	}
+	v, err := strconv.ParseInt(r.FormValue("rules_version"), 10, 64)
+	if err != nil || v < 0 {
+		return 0
+	}
+	return v
 }
 
 // CreateRequest handles POST /request. Validation failures re-render the form
@@ -32,7 +51,7 @@ func (h *Handler) CreateRequest(w http.ResponseWriter, r *http.Request) {
 	note := r.FormValue("note")
 
 	_, err := h.deps.Reservations.CreateRequest(r.Context(), user.ID,
-		domain.DateRange{Start: start, End: end}, note)
+		domain.DateRange{Start: start, End: end}, note, rulesAck(r))
 
 	view, ok := h.buildHomeView(r)
 	if !ok {

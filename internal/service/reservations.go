@@ -57,10 +57,12 @@ func NewReservations(st *store.Store, loc *time.Location, adminEmails []string) 
 func (s *ReservationService) SetClock(f func() time.Time) { s.clock = f }
 
 // CreateRequest records a pending reservation, audits it, and queues admin
-// notifications in one transaction. Overlapping requests are allowed by
+// notifications in one transaction. rulesAck must equal the current house-rules
+// version: a guest who never accepted (0) or accepted superseded text is
+// rejected before anything persists. Overlapping requests are allowed by
 // design: conflicts are resolved manually by admins (build plan, Product
 // Rule 1), so no overlap check blocks creation.
-func (s *ReservationService) CreateRequest(ctx context.Context, actorID int64, rng domain.DateRange, note string) (*store.Reservation, error) {
+func (s *ReservationService) CreateRequest(ctx context.Context, actorID int64, rng domain.DateRange, note string, rulesAck int64) (*store.Reservation, error) {
 	if len(note) > MaxNoteLen {
 		return nil, fmt.Errorf("%w: maximum is %d characters", ErrNoteTooLong, MaxNoteLen)
 	}
@@ -78,12 +80,20 @@ func (s *ReservationService) CreateRequest(ctx context.Context, actorID int64, r
 		if err != nil {
 			return err
 		}
+		rules, err := tx.GetRules(ctx)
+		if err != nil {
+			return err
+		}
+		if err := checkRulesAck(rules, rulesAck); err != nil {
+			return err
+		}
 		res, err := tx.CreateReservation(ctx, &store.Reservation{
-			OwnerID:     actorID,
-			Range:       rng,
-			Status:      domain.StatusPending,
-			Note:        note,
-			RequestedAt: now.UTC(),
+			OwnerID:      actorID,
+			Range:        rng,
+			Status:       domain.StatusPending,
+			Note:         note,
+			RequestedAt:  now.UTC(),
+			RulesVersion: rules.Version,
 		})
 		if err != nil {
 			return err

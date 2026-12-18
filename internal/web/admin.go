@@ -90,11 +90,13 @@ type queueOverlap struct {
 
 // queueRow is one pending request with the requester's name and the exact
 // overlapping reservations (status + requested time) so admins can see who
-// asked first before deciding.
+// asked first before deciding. Stale marks a guest whose acknowledged rules
+// version was superseded; approving such a row fails until they re-accept.
 type queueRow struct {
 	Res      store.Reservation
 	Owner    string
 	Overlaps []queueOverlap
+	Stale    bool
 }
 
 // conflictRow is one blocker listed in the force-approve dialog.
@@ -115,8 +117,8 @@ type queueView struct {
 	FlashClass   string // "success" or "error"
 }
 
-// queueRows builds the annotated pending list: owner names and overlap
-// annotations resolved once for the whole page.
+// queueRows builds the annotated pending list: owner names, overlap
+// annotations, and stale-agreement flags resolved once for the whole page.
 func (h *Handler) queueRows(ctx context.Context) ([]queueRow, error) {
 	entries, err := h.deps.Reservations.AdminQueue(ctx)
 	if err != nil {
@@ -126,9 +128,17 @@ func (h *Handler) queueRows(ctx context.Context) ([]queueRow, error) {
 	if err != nil {
 		return nil, err
 	}
+	rules, err := h.deps.Reservations.Rules(ctx)
+	if err != nil {
+		return nil, err
+	}
 	rows := make([]queueRow, 0, len(entries))
 	for _, e := range entries {
-		row := queueRow{Res: e.Reservation, Owner: names[e.Reservation.OwnerID]}
+		row := queueRow{
+			Res:   e.Reservation,
+			Owner: names[e.Reservation.OwnerID],
+			Stale: e.Reservation.RulesVersion != rules.Version,
+		}
 		for _, o := range e.Overlaps {
 			row.Overlaps = append(row.Overlaps, queueOverlap{Res: o, Owner: names[o.OwnerID]})
 		}

@@ -1,0 +1,15 @@
+{{define "title"}}Edit house rules &middot; Haunt{{end}}
+
+{{define "content"}}
+<h1>Edit house rules</h1>
+<p class="hint">Version {{.Version}} &middot; last updated <span title="{{.UpdatedAt.Format "2006-01-02 15:04"}}">{{.UpdatedAt.Format "Jan 2, 2006"}}</span>. Saving bumps the version: pending requests that accepted the old text must re-accept before approval.</p>
+{{if .Error}}<p class="alert error" role="alert">{{.Error}}</p>{{end}}
+
+<form method="post" action="/admin/rules" class="request-form">
+  <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+  <label>Rules text<textarea name="body" rows="10" maxlength="4096" required>{{.Body}}</textarea></label>
+  <button type="submit">Save rules</button>
+</form>
+
+<p><a href="/rules">Preview as a guest</a></p>
+{{end}}

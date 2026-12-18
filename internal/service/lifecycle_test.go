@@ -31,10 +31,11 @@ func countAudit(t *testing.T, s *store.Store, action string, actorID int64) int 
 	return n
 }
 
-// mustCreate requests a range and fails the test on error.
+// mustCreate requests a range (acknowledging the current house rules) and
+// fails the test on error.
 func mustCreate(t *testing.T, svc *service.ReservationService, ownerID int64, start, end string) *store.Reservation {
 	t.Helper()
-	res, err := svc.CreateRequest(t.Context(), ownerID, domain.DateRange{Start: start, End: end}, "")
+	res, err := svc.CreateRequest(t.Context(), ownerID, domain.DateRange{Start: start, End: end}, "", curAck(t, svc))
 	if err != nil {
 		t.Fatalf("CreateRequest(%s..%s): %v", start, end, err)
 	}

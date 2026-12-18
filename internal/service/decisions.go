@@ -63,13 +63,15 @@ func requireAdmin(ctx context.Context, tx *store.Tx, id int64) (*store.User, err
 	return u, nil
 }
 
-// Approve moves a pending reservation to approved. Overlaps with already
-// approved reservations require force; without it nothing changes and a
-// *ConflictError lists the blockers. A forced approve stamps force_approved
-// and notifies each owner whose approved reservation is now overlapped. The
-// conflict check, status flip, audit row, and outbox rows run in one
-// IMMEDIATE transaction so two admins cannot both approve the same row or
-// slip past each other's conflict check.
+// Approve moves a pending reservation to approved. The guest's house-rules
+// acknowledgment must still match the current version; if an admin edited the
+// rules after the request, approval is blocked until the guest re-acknowledges
+// (re-submits). Overlaps with already approved reservations require force;
+// without it nothing changes and a *ConflictError lists the blockers. A forced
+// approve stamps force_approved and notifies each owner whose approved
+// reservation is now overlapped. The conflict check, status flip, audit row,
+// and outbox rows run in one IMMEDIATE transaction so two admins cannot both
+// approve the same row or slip past each other's conflict check.
 func (s *ReservationService) Approve(ctx context.Context, adminID, resID int64, force bool) (*store.Reservation, error) {
 	var decided *store.Reservation
 	err := s.st.WithTx(ctx, func(tx *store.Tx) error {
@@ -82,6 +84,13 @@ func (s *ReservationService) Approve(ctx context.Context, adminID, resID int64, 
 		}
 		if res.Status != domain.StatusPending {
 			return fmt.Errorf("approve %d: %w (status %q)", resID, domain.ErrBadTransition, res.Status)
+		}
+		rules, err := tx.GetRules(ctx)
+		if err != nil {
+			return err
+		}
+		if err := checkRulesAck(rules, res.RulesVersion); err != nil {
+			return fmt.Errorf("approve %d: guest must re-accept the house rules: %w", resID, err)
 		}
 		blocked, err := tx.ListOverlapping(ctx, res.Range, domain.StatusApproved)
 		if err != nil {

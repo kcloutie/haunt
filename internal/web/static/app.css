@@ -189,6 +189,8 @@ form.request-form button[type="submit"]:disabled { opacity: 0.6; cursor: wait; }
 .badge.rejected::before { content: "\2717"; }
 .badge.cancelled { background: var(--cancelled-bg); color: var(--cancelled-ink); }
 .badge.cancelled::before { content: "\2212"; }
+.badge.stale { background: var(--pending-bg); color: var(--pending-ink); }
+.badge.stale::before { content: "\26A0"; }
 
 /* --- buttons & forms ----------------------------------------------------------- */
 
@@ -282,6 +284,13 @@ button.danger, .actions button.danger {
 .pager { display: flex; gap: 1rem; }
 .counts { list-style: none; display: flex; gap: 1.2rem; padding: 0; }
 .details { font-size: 0.8rem; color: var(--muted); max-width: 24rem; overflow-wrap: anywhere; }
+
+/* House rules: the card above the request form and its standalone pages. */
+.rules-card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 0.9rem 1.1rem; margin: 0 0 1rem; }
+.rules-card h3 { margin: 0 0 0.4rem; font-size: 1rem; }
+.rules-body { white-space: pre-wrap; overflow-wrap: anywhere; }
+form.request-form label.rules-accept { display: flex; flex-direction: row; align-items: center; gap: 0.45rem; font-weight: 500; }
+form.request-form label.rules-accept input { width: auto; }
 
 /* --- small screens ----------------------------------------------------------------- */
 

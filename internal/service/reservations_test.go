@@ -71,7 +71,7 @@ func TestCreateRequestHappyPath(t *testing.T) {
 
 	svc := newSvc(t, s, []string{"ops@example.com", "OPS2@Example.com"})
 
-	res, err := svc.CreateRequest(ctx, ownerID, domain.DateRange{Start: "2027-01-10", End: "2027-01-12"}, "family visit")
+	res, err := svc.CreateRequest(ctx, ownerID, domain.DateRange{Start: "2027-01-10", End: "2027-01-12"}, "family visit", curAck(t, svc))
 	if err != nil {
 		t.Fatalf("CreateRequest: %v", err)
 	}
@@ -131,7 +131,7 @@ func TestCreateRequestDedupesAdminRecipients(t *testing.T) {
 	// Config lists an admin who already exists in the db: one row only.
 	svc := newSvc(t, s, []string{"Ada@Example.com"})
 
-	if _, err := svc.CreateRequest(ctx, ownerID, domain.DateRange{Start: "2027-01-10", End: "2027-01-11"}, ""); err != nil {
+	if _, err := svc.CreateRequest(ctx, ownerID, domain.DateRange{Start: "2027-01-10", End: "2027-01-11"}, "", curAck(t, svc)); err != nil {
 		t.Fatalf("CreateRequest: %v", err)
 	}
 	got := outboxRecipients(t, s, "reservation.requested")
@@ -147,14 +147,14 @@ func TestCreateRequestPastDateRejection(t *testing.T) {
 	svc := newSvc(t, s, nil)
 
 	// Local today is 2027-01-04 (clock is Jan 5 02:00Z = Jan 4 21:00 local).
-	if _, err := svc.CreateRequest(ctx, ownerID, domain.DateRange{Start: "2027-01-03", End: "2027-01-04"}, ""); err == nil {
+	if _, err := svc.CreateRequest(ctx, ownerID, domain.DateRange{Start: "2027-01-03", End: "2027-01-04"}, "", curAck(t, svc)); err == nil {
 		t.Fatal("expected past-date rejection")
 	} else if !errors.Is(err, domain.ErrDateInPast) {
 		t.Errorf("error = %v, want ErrDateInPast", err)
 	}
 
 	// Starting today (local calendar day) is allowed.
-	if _, err := svc.CreateRequest(ctx, ownerID, domain.DateRange{Start: "2027-01-04", End: "2027-01-05"}, ""); err != nil {
+	if _, err := svc.CreateRequest(ctx, ownerID, domain.DateRange{Start: "2027-01-04", End: "2027-01-05"}, "", curAck(t, svc)); err != nil {
 		t.Fatalf("today start should be allowed: %v", err)
 	}
 }
@@ -176,7 +176,7 @@ func TestCreateRequestValidation(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if _, err := svc.CreateRequest(ctx, ownerID, tc.rng, ""); !errors.Is(err, tc.want) {
+			if _, err := svc.CreateRequest(ctx, ownerID, tc.rng, "", curAck(t, svc)); !errors.Is(err, tc.want) {
 				t.Fatalf("error = %v, want %v", err, tc.want)
 			}
 		})
@@ -190,7 +190,7 @@ func TestCreateRequestValidation(t *testing.T) {
 	}
 
 	// Unknown actor.
-	if _, err := svc.CreateRequest(ctx, 999, domain.DateRange{Start: "2027-01-10", End: "2027-01-11"}, ""); !errors.Is(err, store.ErrNotFound) {
+	if _, err := svc.CreateRequest(ctx, 999, domain.DateRange{Start: "2027-01-10", End: "2027-01-11"}, "", curAck(t, svc)); !errors.Is(err, store.ErrNotFound) {
 		t.Errorf("unknown actor error = %v, want ErrNotFound", err)
 	}
 }
@@ -201,11 +201,11 @@ func TestCreateRequestAllowsOverlappingPending(t *testing.T) {
 	ownerID := createUser(t, s, "renter@example.com", "user")
 	svc := newSvc(t, s, nil)
 
-	if _, err := svc.CreateRequest(ctx, ownerID, domain.DateRange{Start: "2027-01-10", End: "2027-01-15"}, ""); err != nil {
+	if _, err := svc.CreateRequest(ctx, ownerID, domain.DateRange{Start: "2027-01-10", End: "2027-01-15"}, "", curAck(t, svc)); err != nil {
 		t.Fatalf("first request: %v", err)
 	}
 	// Manual conflict resolution: overlapping pending requests are allowed.
-	if _, err := svc.CreateRequest(ctx, ownerID, domain.DateRange{Start: "2027-01-15", End: "2027-01-20"}, ""); err != nil {
+	if _, err := svc.CreateRequest(ctx, ownerID, domain.DateRange{Start: "2027-01-15", End: "2027-01-20"}, "", curAck(t, svc)); err != nil {
 		t.Fatalf("overlapping request: %v", err)
 	}
 	var n int
@@ -222,10 +222,10 @@ func TestCreateRequestNoteCap(t *testing.T) {
 	svc := newSvc(t, s, nil)
 
 	long := strings.Repeat("x", 501)
-	if _, err := svc.CreateRequest(ctx, ownerID, domain.DateRange{Start: "2027-01-10", End: "2027-01-11"}, long); !errors.Is(err, service.ErrNoteTooLong) {
+	if _, err := svc.CreateRequest(ctx, ownerID, domain.DateRange{Start: "2027-01-10", End: "2027-01-11"}, long, curAck(t, svc)); !errors.Is(err, service.ErrNoteTooLong) {
 		t.Fatalf("error = %v, want ErrNoteTooLong", err)
 	}
-	if _, err := svc.CreateRequest(ctx, ownerID, domain.DateRange{Start: "2027-01-10", End: "2027-01-11"}, long[:500]); err != nil {
+	if _, err := svc.CreateRequest(ctx, ownerID, domain.DateRange{Start: "2027-01-10", End: "2027-01-11"}, long[:500], curAck(t, svc)); err != nil {
 		t.Fatalf("500-char note should be accepted: %v", err)
 	}
 }

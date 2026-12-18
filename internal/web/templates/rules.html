@@ -1,0 +1,14 @@
+{{define "title"}}House rules &middot; Haunt{{end}}
+
+{{define "content"}}
+<h1>House rules</h1>
+<p class="hint">Version {{.Version}} &middot; updated <span title="{{.UpdatedAt.Format "2006-01-02 15:04"}}">{{.UpdatedAt.Format "Jan 2, 2006"}}</span></p>
+
+<div class="rules-card">
+  <div class="rules-body">{{.Body}}</div>
+</div>
+
+<p class="hint">You acknowledge these rules when you submit a reservation request. If they change before your stay is approved, you will be asked to accept the new version.</p>
+
+{{if eq .User.Role "admin"}}<p><a class="btn" href="/admin/rules">Edit house rules</a></p>{{end}}
+{{end}}

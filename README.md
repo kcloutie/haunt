@@ -119,8 +119,9 @@ the `X-CSRF-Token` header on unsafe methods):
 
 ```text
 GET    /api/v1/me
+GET    /api/v1/rules                     current house rules {"body","version","updated_at"}
 GET    /api/v1/reservations?from=&to=&status=
-POST   /api/v1/reservations              {"start_date","end_date","note"}
+POST   /api/v1/reservations              {"start_date","end_date","note","rules_version"}
 GET    /api/v1/reservations/{id}
 POST   /api/v1/reservations/{id}/cancel
 DELETE /api/v1/reservations/{id}         owner: hard-delete a rejected/cancelled row
@@ -134,6 +135,14 @@ GET    /api/v1/audit?limit=&offset=      admin
 
 Conflicting approvals return `409` with an `overlaps` array so a client can
 show what collides before retrying with `"force":true`.
+
+Pending requests must acknowledge the house rules: read `GET /api/v1/rules`
+and send its `version` as `"rules_version"`. A missing acknowledgment returns
+`400`; a version that an admin has since superseded returns `409`, and the
+guest must re-read and send the new version. Admins edit the rules from the
+web UI at `/admin/rules`; each save bumps the version, and pending requests
+whose acknowledgment went stale are flagged in the queue and blocked from
+approval until re-accepted.
 
 ## Deployment
 

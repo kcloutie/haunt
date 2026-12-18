@@ -25,6 +25,7 @@ func mountAPI(mux *http.ServeMux, deps Deps) {
 	user := auth.RequireAuth(deps.Sessions)
 	admin := auth.RequireAdmin(deps.Sessions)
 
+	mux.Handle("GET /api/v1/rules", user(http.HandlerFunc(api.getRules)))
 	mux.Handle("GET /api/v1/reservations", user(http.HandlerFunc(api.listReservations)))
 	mux.Handle("POST /api/v1/reservations", user(http.HandlerFunc(api.createReservation)))
 	mux.Handle("GET /api/v1/reservations/{id}", user(http.HandlerFunc(api.getReservation)))
@@ -59,6 +60,7 @@ var apiStatus = []struct {
 	{domain.ErrRangeTooLong, http.StatusBadRequest},
 	{domain.ErrDateInPast, http.StatusBadRequest},
 	{service.ErrNoteTooLong, http.StatusBadRequest},
+	{service.ErrRulesNotAccepted, http.StatusBadRequest},
 	{service.ErrInvalidRole, http.StatusBadRequest},
 	{service.ErrNotAdmin, http.StatusForbidden},
 	{domain.ErrNotOwner, http.StatusForbidden},
@@ -68,6 +70,7 @@ var apiStatus = []struct {
 	{store.ErrConflict, http.StatusConflict},
 	{service.ErrLastAdmin, http.StatusConflict},
 	{service.ErrConfigManaged, http.StatusConflict},
+	{service.ErrRulesStale, http.StatusConflict},
 }
 
 // writeError converts a service/store error into the table's status plus a
@@ -121,6 +124,7 @@ type reservationJSON struct {
 	DecidedBy     *int64     `json:"decided_by,omitempty"`
 	DecidedAt     *time.Time `json:"decided_at,omitempty"`
 	ForceApproved bool       `json:"force_approved,omitempty"`
+	RulesVersion  int64      `json:"rules_version"`
 }
 
 func reservationJSONOf(r *store.Reservation) reservationJSON {
@@ -135,6 +139,7 @@ func reservationJSONOf(r *store.Reservation) reservationJSON {
 		DecidedBy:     r.DecidedBy,
 		DecidedAt:     r.DecidedAt,
 		ForceApproved: r.ForceApproved,
+		RulesVersion:  r.RulesVersion,
 	}
 }
 
@@ -222,11 +227,12 @@ func (a *apiHandler) listReservations(w http.ResponseWriter, r *http.Request) {
 func (a *apiHandler) createReservation(w http.ResponseWriter, r *http.Request) {
 	user := auth.UserFrom(r.Context())
 	var body struct {
-		StartDate string `json:"start_date"`
-		EndDate   string `json:"end_date"`
-		Note      string `json:"note"`
-		Status    string `json:"status"`
-		Force     bool   `json:"force"`
+		StartDate    string `json:"start_date"`
+		EndDate      string `json:"end_date"`
+		Note         string `json:"note"`
+		Status       string `json:"status"`
+		Force        bool   `json:"force"`
+		RulesVersion int64  `json:"rules_version"`
 	}
 	if err := decodeBody(r, &body); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid JSON body"})
@@ -240,7 +246,13 @@ func (a *apiHandler) createReservation(w http.ResponseWriter, r *http.Request) {
 	)
 	switch body.Status {
 	case "", string(domain.StatusPending):
-		res, err = a.deps.Reservations.CreateRequest(r.Context(), user.ID, rng, body.Note)
+		if body.RulesVersion == 0 {
+			writeJSON(w, http.StatusBadRequest, map[string]string{
+				"error": "rules_version is required: GET /api/v1/rules and acknowledge the current version",
+			})
+			return
+		}
+		res, err = a.deps.Reservations.CreateRequest(r.Context(), user.ID, rng, body.Note, body.RulesVersion)
 	case string(domain.StatusApproved):
 		if user.Role != "admin" {
 			writeJSON(w, http.StatusForbidden, map[string]string{"error": "only admins may create approved reservations"})
@@ -257,6 +269,21 @@ func (a *apiHandler) createReservation(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Location", "/api/v1/reservations/"+strconv.FormatInt(res.ID, 10))
 	writeJSON(w, http.StatusCreated, reservationJSONOf(res))
+}
+
+// getRules exposes the current house rules so clients can read the body and
+// acknowledge its version when creating a request.
+func (a *apiHandler) getRules(w http.ResponseWriter, r *http.Request) {
+	rules, err := a.deps.Reservations.Rules(r.Context())
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"body":       rules.Body,
+		"version":    rules.Version,
+		"updated_at": rules.UpdatedAt,
+	})
 }
 
 func (a *apiHandler) getReservation(w http.ResponseWriter, r *http.Request) {

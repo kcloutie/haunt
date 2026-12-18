@@ -18,12 +18,19 @@
 {{define "request_form"}}
 <div id="request-form">
 {{if .Error}}<p class="alert error" role="alert">{{.Error}}</p>{{end}}
+<div class="rules-card">
+  <h3>House rules</h3>
+  <div class="rules-body">{{.RulesBody}}</div>
+  <p class="hint"><a href="/rules">Read the house rules</a></p>
+</div>
 <form method="post" action="/request" class="request-form" hx-post="/request" hx-target="#request-form" hx-swap="outerHTML">
   <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+  <input type="hidden" name="rules_version" value="{{.RulesVersion}}">
   <label>Start<input type="date" id="start_date" name="start" value="{{.Start}}" min="{{.Today}}" required></label>
   <label>End<input type="date" id="end_date" name="end" value="{{.End}}" min="{{.Today}}" required></label>
   <p class="pick-hint" id="pick-hint">Drag across the calendar to pick your dates.</p>
   <label>Note (optional)<textarea name="note" rows="3" maxlength="500">{{.Note}}</textarea></label>
+  <label class="rules-accept"><input type="checkbox" name="accept" required> I have read and accept the house rules.</label>
   <button type="submit">Submit request</button>
 </form>
 <p class="hint">Whole days, inclusive. Up to 30 days per request. Overlapping requests are allowed; an admin resolves conflicts.</p>

@@ -29,7 +29,8 @@ func (e *testEnv) createRequest(t *testing.T, email, role, start, end string) in
 	if err != nil || u == nil {
 		t.Fatalf("GetUserByEmail(%s): %v", email, err)
 	}
-	res, err := e.svc.CreateRequest(t.Context(), u.ID, domain.DateRange{Start: start, End: end}, "please")
+	res, err := e.svc.CreateRequest(t.Context(), u.ID, domain.DateRange{Start: start, End: end},
+		"please", e.curRulesAck(t))
 	if err != nil {
 		t.Fatalf("CreateRequest(%s %s..%s): %v", email, start, end, err)
 	}

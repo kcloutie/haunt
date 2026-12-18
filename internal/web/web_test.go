@@ -140,10 +140,21 @@ func (e *testEnv) postForm(t *testing.T, c *http.Client, path string, hx bool, v
 	return resp, string(body)
 }
 
+// curRulesAck returns the current house-rules version so tests can acknowledge it.
+func (e *testEnv) curRulesAck(t *testing.T) int64 {
+	t.Helper()
+	r, err := e.svc.Rules(t.Context())
+	if err != nil {
+		t.Fatalf("Rules: %v", err)
+	}
+	return r.Version
+}
+
 // createReservation books a range through the service and returns its id.
 func (e *testEnv) createReservation(t *testing.T, userID int64, start, end string) int64 {
 	t.Helper()
-	res, err := e.svc.CreateRequest(t.Context(), userID, domain.DateRange{Start: start, End: end}, "note "+start)
+	res, err := e.svc.CreateRequest(t.Context(), userID, domain.DateRange{Start: start, End: end},
+		"note "+start, e.curRulesAck(t))
 	if err != nil {
 		t.Fatalf("CreateRequest: %v", err)
 	}
@@ -280,6 +291,7 @@ func TestRequestCreateSuccess(t *testing.T) {
 
 	resp, _ := e.postForm(t, alice, "/request", false, map[string]string{
 		"start": "2027-06-10", "end": "2027-06-12", "note": "summer trip",
+		"rules_version": itoa(e.curRulesAck(t)), "accept": "on",
 	})
 	if resp.StatusCode != http.StatusSeeOther {
 		t.Fatalf("status = %d, want 303", resp.StatusCode)
@@ -290,6 +302,7 @@ func TestRequestCreateSuccess(t *testing.T) {
 
 	resp, body := e.postForm(t, alice, "/request", true, map[string]string{
 		"start": "2027-07-01", "end": "2027-07-03",
+		"rules_version": itoa(e.curRulesAck(t)), "accept": "on",
 	})
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("status = %d, want 200", resp.StatusCode)
@@ -426,5 +439,156 @@ func TestStaticAssetsServed(t *testing.T) {
 	resp, _ = e.get(t, http.DefaultClient, "/static/htmx.min.js", false)
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("htmx status = %d, want 200", resp.StatusCode)
+	}
+}
+
+func TestHomeShowsHouseRulesAndAck(t *testing.T) {
+	e := newEnv(t)
+	alice := e.loginAs(t, "alice@example.com", "user")
+
+	resp, body := e.get(t, alice, "/", false)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d, want 200", resp.StatusCode)
+	}
+	for _, want := range []string{"House rules", "Check-in is 3pm", `name="rules_version"`, `type="checkbox"`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("home page missing %q", want)
+		}
+	}
+	if !strings.Contains(body, `name="rules_version" value="`+itoa(e.curRulesAck(t))+`"`) {
+		t.Errorf("hidden rules_version should carry the current version:\n%s", body)
+	}
+}
+
+func TestRequestRejectsMissingAck(t *testing.T) {
+	e := newEnv(t)
+	alice := e.loginAs(t, "alice@example.com", "user")
+
+	resp, body := e.postForm(t, alice, "/request", true, map[string]string{
+		"start": "2027-06-10", "end": "2027-06-12",
+	})
+	if resp.StatusCode != http.StatusUnprocessableEntity {
+		t.Fatalf("status = %d, want 422", resp.StatusCode)
+	}
+	if !strings.Contains(body, "house rules must be accepted") {
+		t.Errorf("missing ack error banner:\n%s", body)
+	}
+
+	// Checked box but a stale version must fail too, with the stale message.
+	resp, body = e.postForm(t, alice, "/request", true, map[string]string{
+		"start": "2027-06-10", "end": "2027-06-12",
+		"rules_version": "99", "accept": "on",
+	})
+	if resp.StatusCode != http.StatusUnprocessableEntity {
+		t.Fatalf("stale ack status = %d, want 422", resp.StatusCode)
+	}
+	if !strings.Contains(body, "house rules changed") {
+		t.Errorf("missing stale error banner:\n%s", body)
+	}
+}
+
+func TestRulesPage(t *testing.T) {
+	e := newEnv(t)
+	alice := e.loginAs(t, "alice@example.com", "user")
+
+	resp, body := e.get(t, alice, "/rules", false)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d, want 200", resp.StatusCode)
+	}
+	if !strings.Contains(body, "House rules") || !strings.Contains(body, "Check-in is 3pm") {
+		t.Errorf("rules page missing heading or body:\n%s", body)
+	}
+	if strings.Contains(body, "/admin/rules") {
+		t.Errorf("non-admin should not see the edit link:\n%s", body)
+	}
+
+	admin := e.loginAs(t, "admin@example.com", "admin")
+	_, body = e.get(t, admin, "/rules", false)
+	if !strings.Contains(body, "/admin/rules") {
+		t.Errorf("admin should see the edit link:\n%s", body)
+	}
+}
+
+func TestAdminRulesEdit(t *testing.T) {
+	e := newEnv(t)
+	admin := e.loginAs(t, "admin@example.com", "admin")
+
+	resp, body := e.get(t, admin, "/admin/rules", false)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d, want 200", resp.StatusCode)
+	}
+	if !strings.Contains(body, "Check-in is 3pm") || !strings.Contains(body, `name="body"`) {
+		t.Errorf("edit page missing current body or textarea:\n%s", body)
+	}
+
+	resp, _ = e.postForm(t, admin, "/admin/rules", false, map[string]string{
+		"body": "No smoking anywhere. Quiet hours after 10pm.",
+	})
+	if resp.StatusCode != http.StatusSeeOther {
+		t.Fatalf("update status = %d, want 303", resp.StatusCode)
+	}
+	r, err := e.svc.Rules(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Version != 2 || !strings.Contains(r.Body, "Quiet hours after 10pm") {
+		t.Errorf("rules after update = %+v, want version 2 with new body", r)
+	}
+
+	// Empty body is rejected and keeps the old text.
+	resp, body = e.postForm(t, admin, "/admin/rules", false, map[string]string{"body": "   "})
+	if resp.StatusCode != http.StatusUnprocessableEntity {
+		t.Fatalf("empty update status = %d, want 422", resp.StatusCode)
+	}
+	if !strings.Contains(body, "cannot be empty") {
+		t.Errorf("missing empty-body error:\n%s", body)
+	}
+	r, err = e.svc.Rules(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Version != 2 || !strings.Contains(r.Body, "Quiet hours") {
+		t.Errorf("rejected update must not change rules: %+v", r)
+	}
+}
+
+func TestAdminRulesRejectsNonAdmin(t *testing.T) {
+	e := newEnv(t)
+	alice := e.loginAs(t, "alice@example.com", "user")
+
+	resp, _ := e.get(t, alice, "/admin/rules", false)
+	if resp.StatusCode != http.StatusForbidden {
+		t.Fatalf("GET status = %d, want 403", resp.StatusCode)
+	}
+	resp, _ = e.postForm(t, alice, "/admin/rules", false, map[string]string{"body": "x"})
+	if resp.StatusCode != http.StatusForbidden {
+		t.Fatalf("POST status = %d, want 403", resp.StatusCode)
+	}
+}
+
+func TestAdminQueueFlagsStaleAgreement(t *testing.T) {
+	e := newEnv(t)
+	aliceID := e.userIDOrMake(t, "alice@example.com")
+	admin := e.loginAs(t, "admin@example.com", "admin")
+
+	e.createReservation(t, aliceID, "2027-06-10", "2027-06-12") // acked the current version
+
+	if _, err := e.st.UpdateRules(t.Context(), "Quiet hours moved to 9pm."); err != nil {
+		t.Fatalf("UpdateRules: %v", err)
+	}
+
+	resp, body := e.get(t, admin, "/admin/queue", false)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d, want 200", resp.StatusCode)
+	}
+	if !strings.Contains(body, "stale") {
+		t.Errorf("queue should flag the stale agreement:\n%s", body)
+	}
+
+	// A fresh request under the new version is not flagged.
+	e.createReservation(t, aliceID, "2027-08-01", "2027-08-03")
+	_, body = e.get(t, admin, "/admin/queue", false)
+	if strings.Contains(body, "2027-08-01") && strings.Count(body, "stale agreement") != 1 {
+		t.Errorf("only the stale row should be flagged:\n%s", body)
 	}
 }

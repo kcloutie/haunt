@@ -23,6 +23,11 @@ type Reservation struct {
 	DecidedBy     *int64
 	DecidedAt     *time.Time
 	ForceApproved bool
+
+	// RulesVersion is the house-rules version the owner acknowledged when
+	// this request was submitted; 0 means never acknowledged. Approval is
+	// blocked while it lags the current rules version.
+	RulesVersion int64
 }
 
 // OutboxMessage is one row of the email_outbox table. Subject and body are
@@ -72,7 +77,7 @@ type execer interface {
 }
 
 const reservationCols = `id, owner_id, start_date, end_date, status, note, requested_at,
-	decided_by, decided_at, force_approved`
+	decided_by, decided_at, force_approved, rules_version`
 
 func scanReservation(sc scanner) (*Reservation, error) {
 	var (
@@ -82,7 +87,7 @@ func scanReservation(sc scanner) (*Reservation, error) {
 		decAt  sql.NullString
 	)
 	err := sc.Scan(&r.ID, &r.OwnerID, &r.Range.Start, &r.Range.End, &status, &r.Note,
-		&reqAt, &r.DecidedBy, &decAt, &r.ForceApproved)
+		&reqAt, &r.DecidedBy, &decAt, &r.ForceApproved, &r.RulesVersion)
 	if err != nil {
 		return nil, err
 	}
@@ -107,10 +112,11 @@ func insertReservation(ctx context.Context, q execer, r *Reservation) (int64, er
 	}
 	res, err := q.ExecContext(ctx,
 		`INSERT INTO reservations (owner_id, start_date, end_date, status, note, requested_at,
-		    decided_by, decided_at, force_approved)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		    decided_by, decided_at, force_approved, rules_version)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		r.OwnerID, r.Range.Start, r.Range.End, string(r.Status), r.Note,
-		r.RequestedAt.UTC().Format(time.RFC3339Nano), r.DecidedBy, decAt, r.ForceApproved)
+		r.RequestedAt.UTC().Format(time.RFC3339Nano), r.DecidedBy, decAt, r.ForceApproved,
+		r.RulesVersion)
 	if err != nil {
 		return 0, wrapConstraint(err)
 	}

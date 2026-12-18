@@ -23,7 +23,8 @@ type directDetails struct {
 // Overlaps with already approved reservations require force, the same gate as
 // Approve: force is the only way to stack approved days (Product Rule 4). No
 // mail is sent; direct creates are visible in the calendar without one. The
-// admin is recorded as owner and decider, and the row is audited.
+// admin is recorded as owner and decider, the row is audited, and it carries
+// the current house-rules version as its acknowledgment.
 func (s *ReservationService) CreateApproved(ctx context.Context, adminID int64, rng domain.DateRange, note string, force bool) (*store.Reservation, error) {
 	if len(note) > MaxNoteLen {
 		return nil, fmt.Errorf("%w: maximum is %d characters", ErrNoteTooLong, MaxNoteLen)
@@ -46,6 +47,10 @@ func (s *ReservationService) CreateApproved(ctx context.Context, adminID int64, 
 		}
 		now := s.clock().UTC()
 		forced := len(blocked) > 0
+		rules, err := tx.GetRules(ctx)
+		if err != nil {
+			return err
+		}
 		if created, err = tx.CreateReservation(ctx, &store.Reservation{
 			OwnerID:       adminID,
 			Range:         rng,
@@ -55,6 +60,7 @@ func (s *ReservationService) CreateApproved(ctx context.Context, adminID int64, 
 			DecidedBy:     &adminID,
 			DecidedAt:     &now,
 			ForceApproved: forced,
+			RulesVersion:  rules.Version,
 		}); err != nil {
 			return err
 		}

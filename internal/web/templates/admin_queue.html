@@ -38,7 +38,7 @@
 <tbody>
 {{range .Rows}}<tr>
   <td><span title="{{.Res.Range.Start}}{{if ne .Res.Range.End .Res.Range.Start}} → {{.Res.Range.End}}{{end}}">{{humanrange .Res.Range.Start .Res.Range.End}}</span></td>
-  <td>{{.Owner}}</td>
+  <td>{{.Owner}}{{if .Stale}} <span class="badge stale" title="House rules changed since this guest agreed; they must re-accept before approval.">stale agreement</span>{{end}}</td>
   <td>{{.Res.Note}}</td>
   <td><span title="{{.Res.RequestedAt.Format "2006-01-02 15:04"}}">{{.Res.RequestedAt.Format "Jan 2, 2006"}}</span></td>
   <td>{{range .Overlaps}}<div class="overlap"><span title="{{.Res.Range.Start}}{{if ne .Res.Range.End .Res.Range.Start}} → {{.Res.Range.End}}{{end}}">{{humanrange .Res.Range.Start .Res.Range.End}}</span> &middot; <span class="badge {{.Res.Status}}">{{.Res.Status}}</span> &middot; requested <span title="{{.Res.RequestedAt.Format "2006-01-02 15:04"}}">{{.Res.RequestedAt.Format "Jan 2, 2006"}}</span></div>{{else}}<span class="hint">none</span>{{end}}</td>
