@@ -9,7 +9,7 @@ Design rationale lives in `AGENTS.md` and the README; this file is procedures.
 |---|---|
 | Fly app | `haunt` (region `iad`) |
 | Machine | 1x `shared-cpu-1x`, 256 MB, always on (`auto_stop_machines = "off"`) |
-| Volume | `haunt_data`, 1 GB, mounted at `/data` (`HAUNT_DB=/data/haunt.db`) |
+| Volume | `sqlite_data`, 1 GB, mounted at `/data` (`HAUNT_DB=/data/haunt.db`) |
 | Domains | `hammerlehaunt.com`, `www.hammerlehaunt.com` (Fly-managed Let's Encrypt certs) |
 | DNS | Cloudflare zone, all records **DNS-only (gray cloud)** |
 | Email | Resend, verified sending domain `hammerlehaunt.com` |
@@ -49,10 +49,11 @@ Secrets live in Fly, never in the repo. Names only are safe to print:
 fly secrets list -a haunt
 ```
 
-Set or rotate (values stream from stdin, never into shell history):
+Set or rotate (values stream from stdin via `NAME=-`, never into argv, shell
+history, or the process list):
 
 ```bash
-read -rs SECRET && fly secrets set HAUNT_SESSION_SECRET="$SECRET" -a haunt; unset SECRET
+read -rs SECRET && printf '%s' "$SECRET" | fly secrets set HAUNT_SESSION_SECRET=- -a haunt; unset SECRET
 ```
 
 The canonical local mirror is `local/secrets.env` (gitignored, 0600). The app
@@ -74,7 +75,13 @@ some subcommands force dev mode:
 fly ssh console -a haunt -C "sh -c 'HAUNT_ADDR=127.0.0.1:8080 /usr/local/bin/haunt version'"
 ```
 
-Promote an admin (audited): `fly ssh console -a haunt -C "haunt admin promote <email>"`.
+Promote an admin (audited). `admin` forces dev mode, which refuses the
+machine's `0.0.0.0:8080` bind, so pin loopback like the backup runbook does:
+
+```bash
+fly ssh console -a haunt -C \
+  "sh -c 'HAUNT_ADDR=127.0.0.1:8080 /usr/local/bin/haunt admin promote <email>'"
+```
 
 ## DNS and TLS
 
@@ -102,7 +109,7 @@ propagation, then `fly certs check hammerlehaunt.com -a haunt`.
 
 ```bash
 fly launch --no-deploy -a <app>                 # region iad
-fly volumes create haunt_data --region iad --size 1 -a <app>
+fly volumes create sqlite_data --region iad --size 1 -a <app>   # name must match fly.toml's [mounts] source
 # set every secret name from `fly secrets list -a haunt` above
 fly deploy --remote-only -a <app>
 fly scale count 1 -a <app>

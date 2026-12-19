@@ -1,8 +1,8 @@
 # Runbook: Backup and restore (SQLite on Fly.io)
 
 The production database is a single SQLite file at `/data/haunt.db` on the
-`haunt_data` volume. Two layers of protection: consistent snapshots pulled
-offsite, plus Fly volume snapshots.
+`sqlite_data` volume (the name `fly.toml` mounts). Two layers of protection:
+consistent snapshots pulled offsite, plus Fly volume snapshots.
 
 ## Snapshot the live database
 
@@ -36,8 +36,8 @@ job that runs the same three commands.
 ## Volume snapshots (Fly-side)
 
 ```bash
-fly volumes snapshot create haunt_data -a haunt   # if enabled for the org
-fly volumes list -a haunt                          # note volume id first
+fly volumes list -a haunt                          # note the volume id first
+fly volumes snapshot create <volume-id> -a haunt   # takes a volume id, not a name; if enabled for the org
 ```
 
 Volume snapshots guard against operator error (bad migration, accidental
@@ -45,29 +45,35 @@ delete) without any app cooperation.
 
 ## Restore
 
-Restore means replacing `/data/haunt.db` with a copy of a snapshot. The server
-must be stopped while the file is swapped, so schedule a maintenance window;
-downtime is about a minute.
+Restore means replacing `/data/haunt.db` with a copy of an offsite snapshot.
+No process may hold the database open during the swap: SQLite runs in WAL mode,
+and a stale `haunt.db-wal` replayed onto a restored file corrupts it. A volume
+mounts on only one machine at a time and stopping does not release the
+attachment, so the swap runs on a throwaway machine after the app machine is
+destroyed (the volume itself survives). Schedule a maintenance window; downtime
+is a few minutes.
 
 ```bash
-# 1. Stop the machine (keeps the volume)
-fly machine stop $(fly machines list -a haunt | awk 'NR==2 {print $1}')
-
-# 2. Upload the snapshot as the new database
+# 1. Upload the snapshot while the app still runs (a new file is harmless)
 fly ssh sftp put -a haunt --remote-dir /data "./backups/offsite-YYYY-MM-DD.db"
-fly machine start $(fly machines list -a haunt | awk 'NR==2 {print $1}')
+
+# 2. Note the machine and volume ids, then stop and destroy the app machine.
+#    Destroying releases the volume's attachment; the volume itself persists.
+fly machines list -a haunt
+fly volumes list -a haunt
+fly machine stop <machine-id>
+fly machine destroy -a haunt <machine-id>
+
+# 3. Mount the volume on a throwaway machine, swap the file, and drop the
+#    stale WAL/SHM sidecars as a unit. --shell implies --rm: it self-destructs.
+fly machine run -a haunt --region iad --shell --rm -v <volume-id>:/data ubuntu:latest \
+  -c 'mv /data/offsite-YYYY-MM-DD.db /data/haunt.db && rm -f /data/haunt.db-wal /data/haunt.db-shm'
+
+# 4. Recreate the app machine; fly.toml re-mounts the existing sqlite_data volume
+fly deploy --remote-only -a haunt
 ```
 
-Wait for the machine to boot, then inside it move the file over the live
-database and restart once more:
-
-```bash
-fly ssh console -a haunt -C \
-  "sh -c 'mv /data/offsite-YYYY-MM-DD.db /data/haunt.db && kill 1'"
-```
-
-PID 1 is the server (the entrypoint `exec`s it), so `kill 1` triggers a clean
-SIGTERM shutdown and Fly restarts the machine with the restored file. Verify:
+Verify:
 
 ```bash
 curl -fsS https://hammerlehaunt.com/healthz
