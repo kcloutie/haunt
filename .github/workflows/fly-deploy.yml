@@ -1,0 +1,24 @@
+# Deploys the app on every push to main. Requires a repository secret named
+# FLY_API_TOKEN (create with `fly tokens create deploy -a haunt`, then add it
+# under Settings > Secrets and variables > Actions). Without that secret the job
+# fails before deploying, so main never silently stops shipping.
+# See https://docs.fly.io/launch/continuous-deployment-with-github-actions
+
+name: Fly Deploy
+on:
+  push:
+    branches:
+      - main
+jobs:
+  deploy:
+    name: Deploy app
+    runs-on: ubuntu-latest
+    concurrency: deploy-group # ensure only one deploy runs at a time
+    steps:
+      - uses: actions/checkout@v4
+      - uses: superfly/flyctl-actions/setup-flyctl@master
+      # VERSION stamps the image so `haunt version` and fly releases agree on
+      # what is running, matching the local `fly deploy --build-arg VERSION=...`.
+      - run: flyctl deploy --remote-only --build-arg VERSION="${GITHUB_SHA::7}"
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}

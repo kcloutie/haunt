@@ -1,0 +1,58 @@
+# Fly.io deployment for The Haunt. One always-on machine owns the SQLite file,
+# so scaling stays at 1 (fly scale count 1); two machines sharing this volume
+# would corrupt the database.
+# See https://docs.fly.io/reference/configuration for file semantics.
+app = 'haunt'
+# Fly's US placement regions are iad (Ashburn, VA) and sjc (San Jose, CA).
+# Use sjc if most guests are on the West Coast; the volume is pinned to one
+# region, so it must be created in whichever region this names.
+primary_region = 'iad'
+
+[build]
+  # fly deploy --build-arg VERSION="$(git rev-parse --short HEAD)" stamps the
+  # image so `haunt version` and fly releases agree on what is running.
+  [build.args]
+    VERSION = 'dev'
+
+[env]
+  # The app reads HAUNT_ADDR and HAUNT_DB; see internal/config.
+  HAUNT_ADDR = '0.0.0.0:8080'
+  HAUNT_DB = '/data/haunt.db'
+  # Cutoffs and "today" resolve in this zone, so it is the cottage's timezone,
+  # not the datacenter's. An unset value (UTC) shifts every deadline.
+  HAUNT_TZ = 'America/Chicago'
+
+[[mounts]]
+  source = 'sqlite_data'
+  destination = '/data'
+  initial_size = '1gb'
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  # Scale-to-zero would leave the first request after idle reading a cold
+  # SQLite file, so the machine stays up.
+  auto_stop_machines = 'off'
+  auto_start_machines = true
+  min_machines_running = 1
+  processes = ['app']
+
+  # SQLite serializes writers, so cap concurrency instead of queueing requests
+  # behind a held write lock.
+  [http_service.concurrency]
+    type = 'connections'
+    hard_limit = 64
+    soft_limit = 32
+
+  # Without checks a wedged machine keeps receiving traffic, and `fly deploy`
+  # reports success before the app is serving.
+  [[http_service.checks]]
+    grace_period = '15s'
+    interval = '20s'
+    timeout = '5s'
+    method = 'GET'
+    path = '/healthz'
+
+[[vm]]
+  size = 'shared-cpu-1x'
+  memory = '256mb'
