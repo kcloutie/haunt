@@ -86,7 +86,7 @@ fly ssh console -a haunt -C \
 ## DNS and TLS
 
 Cloudflare records for the zone `hammerlehaunt.com` (targets from
-`fly certs status -a haunt` / `fly ips list -a haunt`):
+`fly certs list -a haunt` / `fly ips list -a haunt`):
 
 | Type | Name | Content | Proxy |
 |---|---|---|---|
@@ -99,7 +99,7 @@ Gray cloud is mandatory: Fly renews Let's Encrypt via TLS-ALPN on port 443,
 which Cloudflare's proxy intercepts and breaks. Certs auto-renew; check with:
 
 ```bash
-fly certs status -a haunt        # each cert should read "issued"
+fly certs list -a haunt          # each cert should read "issued"
 ```
 
 If a cert is stuck pending: confirm the record is gray cloud, wait out DNS

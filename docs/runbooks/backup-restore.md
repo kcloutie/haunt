@@ -23,6 +23,7 @@ Pull the snapshot off the volume (the 1 GB volume is not a backup target) and
 remove it from `/data`:
 
 ```bash
+mkdir -p ./backups   # sftp get does not create the local directory
 fly ssh sftp get -a haunt "/data/offsite-${STAMP}.db" "./backups/offsite-${STAMP}.db"
 fly ssh console -a haunt -C "rm /data/offsite-${STAMP}.db"
 ```
