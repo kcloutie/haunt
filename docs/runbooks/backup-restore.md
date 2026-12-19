@@ -54,8 +54,9 @@ destroyed (the volume itself survives). Schedule a maintenance window; downtime
 is a few minutes.
 
 ```bash
-# 1. Upload the snapshot while the app still runs (a new file is harmless)
-fly ssh sftp put -a haunt --remote-dir /data "./backups/offsite-YYYY-MM-DD.db"
+# 1. Upload the snapshot while the app still runs (a new file is harmless).
+#    Destination is the second positional argument; put never overwrites.
+fly ssh sftp put -a haunt "./backups/offsite-YYYY-MM-DD.db" /data/offsite-YYYY-MM-DD.db
 
 # 2. Note the machine and volume ids, then stop and destroy the app machine.
 #    Destroying releases the volume's attachment; the volume itself persists.
@@ -66,8 +67,10 @@ fly machine destroy -a haunt <machine-id>
 
 # 3. Mount the volume on a throwaway machine, swap the file, and drop the
 #    stale WAL/SHM sidecars as a unit. --shell implies --rm: it self-destructs.
-fly machine run -a haunt --region iad --shell --rm -v <volume-id>:/data ubuntu:latest \
-  -c 'mv /data/offsite-YYYY-MM-DD.db /data/haunt.db && rm -f /data/haunt.db-wal /data/haunt.db-shm'
+#    The command goes through --command; -c is --config, not a shortcut for it.
+fly machine run -a haunt --region iad --shell --rm -v <volume-id>:/data \
+  --command 'mv /data/offsite-YYYY-MM-DD.db /data/haunt.db && rm -f /data/haunt.db-wal /data/haunt.db-shm' \
+  ubuntu:latest
 
 # 4. Recreate the app machine; fly.toml re-mounts the existing sqlite_data volume
 fly deploy --remote-only -a haunt
