@@ -151,6 +151,10 @@ worker. Run it behind a TLS-terminating reverse proxy (Caddy, nginx, Fly.io,
 Cloudflare in front of an origin). The app sends HSTS and expects the proxy to
 set `X-Forwarded-For`; the auth rate limiter keys on it.
 
+This repository's production deployment (Fly.io + Cloudflare + Resend at
+hammerlehaunt.com) has step-by-step runbooks under
+[docs/runbooks/](docs/runbooks/).
+
 Required outside dev mode: `HAUNT_PUBLIC_URL`, `HAUNT_SESSION_SECRET` (16+
 chars), and a writable database directory. Put admins in `HAUNT_ADMINS` so the
 first login of those addresses gets the admin role.
