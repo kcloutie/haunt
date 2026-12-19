@@ -1,0 +1,11 @@
+.git
+bin
+docs
+local
+scripts/smoke.sh
+haunt.db
+haunt.db-wal
+haunt.db-shm
+*.local.yaml
+Dockerfile
+.dockerignore

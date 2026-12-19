@@ -4,3 +4,6 @@ haunt.db-wal
 haunt.db-shm
 *.local.yaml
 local/
+
+# Off-volume logical backups pulled from the deployed machine (see README).
+backups/
