@@ -238,7 +238,7 @@ func admin(args []string) error {
 		return fmt.Errorf("migrate: %w", err)
 	}
 
-	svc := service.NewReservations(st, cfg.Location(), cfg.Admins)
+	svc := service.NewReservations(st, cfg.Location(), cfg.Admins, cfg.PublicURL)
 	var u *store.User
 	if action == "promote" {
 		u, err = svc.PromoteByEmail(context.Background(), email)
@@ -368,7 +368,7 @@ func buildDeps(cfg *config.Config, st *store.Store) (httpapi.Deps, error) {
 		Cfg:          cfg,
 		Sessions:     sm,
 		Flow:         flow,
-		Reservations: service.NewReservations(st, cfg.Location(), cfg.Admins),
+		Reservations: service.NewReservations(st, cfg.Location(), cfg.Admins, cfg.PublicURL),
 		Store:        st,
 	}
 	if cfg.Dev {

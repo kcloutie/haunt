@@ -2,3 +2,4 @@
 <p>Your reservation {{.Range.Start}} to {{.Range.End}} was not approved.</p>
 {{if .Reason}}<p>Reason: {{.Reason}}</p>{{end}}
 <p>You are welcome to request different dates.</p>
+{{if .AppURL}}<p><a href="{{.AppURL}}">View your reservations</a></p>{{end}}

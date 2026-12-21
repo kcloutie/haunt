@@ -5,3 +5,5 @@ An admin force-approved the reservation 2027-01-11 to 2027-01-15. It overlaps yo
 - 2027-01-14 to 2027-01-16
 
 The admin who approved it can explain; your reservation was not cancelled.
+
+View your reservations: https://haunt.example.com/mine

@@ -2,6 +2,7 @@ package service_test
 
 import (
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/kcloutier/haunt/internal/domain"
@@ -214,6 +215,9 @@ func TestAdminCancelEnqueuesOwnerMail(t *testing.T) {
 	}
 	if rs := outboxRecipients(t, s, "reservation.cancelled_by_admin"); len(rs) != 1 || rs[0] != "owner@example.com" {
 		t.Errorf("cancelled_by_admin recipients = %v, want [owner@example.com]", rs)
+	}
+	if body := outboxBody(t, s, "reservation.cancelled_by_admin", "owner@example.com"); !strings.Contains(body, svcGuestLink) {
+		t.Errorf("cancelled_by_admin body missing guest link: %q", body)
 	}
 	if n := countAudit(t, s, "reservation.cancelled", admin); n != 1 {
 		t.Errorf("audit actor = %d rows, want 1", n)

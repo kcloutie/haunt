@@ -103,7 +103,8 @@ func (s *ReservationService) Cancel(ctx context.Context, actorID, resID int64) (
 			subject, bodyText, bodyHTML, err := notify.Render(notify.EventCancelledByAdmin, notify.Data{
 				RecipientName: owner.Name, RecipientEmail: owner.Email,
 				ActorName: actor.Name, ActorEmail: actor.Email,
-				Range: res.Range,
+				Range:  res.Range,
+				AppURL: s.appLink(guestReservationsPath),
 			})
 			if err != nil {
 				return err

@@ -55,7 +55,7 @@ func newEnvWith(t *testing.T, providers ...auth.Provider) *testEnv {
 	for _, p := range providers {
 		flow.Register(p)
 	}
-	svc := service.NewReservations(st, cfg.Location(), nil)
+	svc := service.NewReservations(st, cfg.Location(), nil, cfg.PublicURL)
 
 	deps := httpapi.Deps{Cfg: cfg, Sessions: sm, Flow: flow, Reservations: svc, Store: st}
 	srv := httptest.NewServer(httpapi.NewRouter(deps))
