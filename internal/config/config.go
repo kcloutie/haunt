@@ -79,11 +79,12 @@ type Config struct {
 	SessionSecret  string // HMAC seed for OAuth state; env/file, required outside dev
 	LogLevel       string // debug | info | warn | error
 
-	Resend ResendConfig
-	SMTP   SMTPConfig
-	Google ProviderConfig
-	Entra  ProviderConfig
-	GitHub ProviderConfig
+	Resend   ResendConfig
+	SMTP     SMTPConfig
+	Google   ProviderConfig
+	Entra    ProviderConfig
+	GitHub   ProviderConfig
+	Facebook ProviderConfig
 }
 
 // EmailProvider reports the active outbound mail transport: "resend" when an
@@ -160,9 +161,10 @@ type fileConfig struct {
 	SMTP           fileSMTP   `yaml:"smtp"`
 	Resend         fileResend `yaml:"resend"`
 	OAuth          struct {
-		Google fileProvider `yaml:"google"`
-		Entra  fileProvider `yaml:"entra"`
-		GitHub fileProvider `yaml:"github"`
+		Google   fileProvider `yaml:"google"`
+		Entra    fileProvider `yaml:"entra"`
+		GitHub   fileProvider `yaml:"github"`
+		Facebook fileProvider `yaml:"facebook"`
 	} `yaml:"oauth"`
 }
 
@@ -215,6 +217,7 @@ func Load(env Lookup, ov Overrides) (*Config, error) {
 		c.Google = ProviderConfig{ClientID: f.OAuth.Google.ClientID, ClientSecret: f.OAuth.Google.ClientSecret}
 		c.Entra = ProviderConfig{ClientID: f.OAuth.Entra.ClientID, ClientSecret: f.OAuth.Entra.ClientSecret, Tenant: f.OAuth.Entra.Tenant}
 		c.GitHub = ProviderConfig{ClientID: f.OAuth.GitHub.ClientID, ClientSecret: f.OAuth.GitHub.ClientSecret}
+		c.Facebook = ProviderConfig{ClientID: f.OAuth.Facebook.ClientID, ClientSecret: f.OAuth.Facebook.ClientSecret}
 	}
 
 	// Environment overrides the file. Secrets are env-only by convention but
@@ -265,6 +268,8 @@ func Load(env Lookup, ov Overrides) (*Config, error) {
 	c.Entra.Tenant = firstNonEmpty(env.Get("HAUNT_ENTRA_TENANT"), c.Entra.Tenant)
 	c.GitHub.ClientID = firstNonEmpty(env.Get("HAUNT_GITHUB_CLIENT_ID"), c.GitHub.ClientID)
 	c.GitHub.ClientSecret = firstNonEmpty(env.Get("HAUNT_GITHUB_CLIENT_SECRET"), c.GitHub.ClientSecret)
+	c.Facebook.ClientID = firstNonEmpty(env.Get("HAUNT_FACEBOOK_CLIENT_ID"), c.Facebook.ClientID)
+	c.Facebook.ClientSecret = firstNonEmpty(env.Get("HAUNT_FACEBOOK_CLIENT_SECRET"), c.Facebook.ClientSecret)
 
 	// Flags override everything.
 	if ov.Addr != "" {
@@ -313,7 +318,7 @@ func (c *Config) validate(env Lookup) error {
 		name string
 		cfg  ProviderConfig
 	}{
-		{"google", c.Google}, {"github", c.GitHub}, {"entra", c.Entra},
+		{"google", c.Google}, {"github", c.GitHub}, {"entra", c.Entra}, {"facebook", c.Facebook},
 	} {
 		if p.cfg.ClientID != "" && p.cfg.ClientSecret == "" {
 			return fmt.Errorf("%s client secret required when %s client id is set", p.name, p.name)

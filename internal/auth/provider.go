@@ -4,7 +4,7 @@ import "context"
 
 // Claims are the verified identity fields extracted from an OAuth provider.
 type Claims struct {
-	Provider string // google | entra | github | dev
+	Provider string // google | entra | github | facebook | dev
 	Subject  string // stable provider-side user id
 	Email    string // verified by the IdP
 	Name     string

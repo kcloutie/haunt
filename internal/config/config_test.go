@@ -96,6 +96,11 @@ func TestLoadValidationErrors(t *testing.T) {
 			wantErr: "google client secret",
 		},
 		{
+			name:    "facebook without secret",
+			env:     env{"HAUNT_PUBLIC_URL": "https://h.example", "HAUNT_FACEBOOK_CLIENT_ID": "fid"},
+			wantErr: "facebook client secret",
+		},
+		{
 			name:    "entra without tenant",
 			env:     env{"HAUNT_PUBLIC_URL": "https://h.example", "HAUNT_ENTRA_CLIENT_ID": "eid", "HAUNT_ENTRA_CLIENT_SECRET": "esecret"},
 			wantErr: "entra tenant",
@@ -123,6 +128,31 @@ func TestLoadValidationErrors(t *testing.T) {
 				t.Fatalf("err = %v, want containing %q", err, tc.wantErr)
 			}
 		})
+	}
+}
+
+func TestLoadFacebookProviderEnv(t *testing.T) {
+	cfg, err := Load(env{
+		"HAUNT_DEV":                    "1",
+		"HAUNT_FACEBOOK_CLIENT_ID":     "fid",
+		"HAUNT_FACEBOOK_CLIENT_SECRET": "fsecret",
+	}, Overrides{})
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if cfg.Facebook.ClientID != "fid" || cfg.Facebook.ClientSecret != "fsecret" {
+		t.Errorf("facebook = %+v, want fid/fsecret", cfg.Facebook)
+	}
+	if !cfg.Facebook.Enabled() {
+		t.Error("Facebook.Enabled() = false, want true when client id is set")
+	}
+
+	unconfigured, err := Load(env{"HAUNT_DEV": "1"}, Overrides{})
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if unconfigured.Facebook.Enabled() {
+		t.Error("Facebook.Enabled() = true, want false when unconfigured")
 	}
 }
 

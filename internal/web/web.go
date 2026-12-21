@@ -209,9 +209,10 @@ func mustSub(f embed.FS, dir string) fs.FS {
 
 // providerLabels maps provider names to login-button text.
 var providerLabels = map[string]string{
-	"google": "Google",
-	"entra":  "Microsoft Entra",
-	"github": "GitHub",
+	"google":   "Google",
+	"entra":    "Microsoft Entra",
+	"github":   "GitHub",
+	"facebook": "Facebook",
 }
 
 func providerLabel(name string) string {

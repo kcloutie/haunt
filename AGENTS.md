@@ -8,9 +8,9 @@ the surrounding code before writing comments.
 
 The Haunt: a single-binary cottage reservation app. Go 1.27, stdlib
 `net/http`, pure-Go SQLite (`modernc.org/sqlite`, no CGO), Resend for email,
-OIDC-style social login (Google live; GitHub and dev-login implemented). The
-repo is **public**: never commit secrets, personal emails, account IDs, or
-local paths.
+OIDC-style social login (Google live; GitHub, Facebook and dev-login
+implemented). The repo is **public**: never commit secrets, personal emails,
+account IDs, or local paths.
 
 ## Commands
 
@@ -30,7 +30,7 @@ scripts/smoke.sh          # boots a throwaway dev server, walks the golden path
 | `internal/domain` | Pure domain types and rules |
 | `internal/store` | SQLite persistence; append-only SQL in `migrations/` (embedded) |
 | `internal/service` | Application services between web and store |
-| `internal/auth` | Provider flow (`flow.go`), OIDC (`oidc.go`), GitHub, dev-login, sessions, CSRF, rate limiting |
+| `internal/auth` | Provider flow (`flow.go`), OIDC (`oidc.go`), GitHub, Facebook, dev-login, sessions, CSRF, rate limiting |
 | `internal/notify` | Resend client, email templates under `templates/`, queued send worker |
 | `internal/web` | Handlers, html/template pages, static assets |
 | `internal/httpapi` | Route table and server construction |
@@ -64,7 +64,8 @@ The app refuses to start outside `--dev` unless:
   in gitignored `local/secrets.env` (0600). Never echo their values.
 - Email: Resend sending domain `hammerlehaunt.com` verified; from-address is
   `The Haunt <stays@hammerlehaunt.com>`.
-- Login: Google OAuth live. Facebook is deferred (issue #2).
+- Login: Google OAuth live. Facebook provider implemented but not yet
+  configured in production (needs a Meta app and App Review for `email`).
 
 Runbooks with step-by-step operations: `docs/runbooks/fly-deploy.md` and
 `docs/runbooks/backup-restore.md`.
