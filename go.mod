@@ -5,6 +5,7 @@ go 1.27.5
 require (
 	github.com/coreos/go-oidc/v3 v3.22.0
 	github.com/wneessen/go-mail v0.8.2
+	github.com/yuin/goldmark v1.8.8
 	golang.org/x/oauth2 v0.38.0
 	gopkg.in/yaml.v3 v3.0.1
 	modernc.org/sqlite v1.64.0

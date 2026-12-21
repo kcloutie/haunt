@@ -535,6 +535,43 @@ func TestRulesPage(t *testing.T) {
 	}
 }
 
+// Rules are admin-authored but guest-visible, so the page must render the
+// supported Markdown subset and neutralize anything else.
+func TestRulesPageRendersMarkdown(t *testing.T) {
+	e := newEnv(t)
+	admin := e.loginAs(t, "admin@example.com", "admin")
+
+	resp, _ := e.postForm(t, admin, "/admin/rules", false, map[string]string{
+		"body": "## Check-in\n\n**Quiet** after 10pm.\n\n- Bring kindling\n- Park in the driveway\n\n<script>alert(1)</script>",
+	})
+	if resp.StatusCode != http.StatusSeeOther {
+		t.Fatalf("update status = %d, want 303", resp.StatusCode)
+	}
+
+	alice := e.loginAs(t, "alice@example.com", "user")
+	_, body := e.get(t, alice, "/rules", false)
+	for _, want := range []string{"<h2>Check-in</h2>", "<strong>Quiet</strong>", "<ul>", "<li>Bring kindling</li>", "&lt;script&gt;alert(1)&lt;/script&gt;"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("rules page missing %q:\n%s", want, body)
+		}
+	}
+	if strings.Contains(body, "<script>alert(1)</script>") {
+		t.Errorf("rules page rendered live script markup:\n%s", body)
+	}
+
+	// The request-form preview card renders the same safe HTML.
+	_, body = e.get(t, alice, "/", false)
+	if !strings.Contains(body, "<h2>Check-in</h2>") || strings.Contains(body, "<script>alert(1)</script>") {
+		t.Errorf("preview card should render markdown without live script markup:\n%s", body)
+	}
+
+	// The edit form keeps the raw source so admins can revise it.
+	_, body = e.get(t, admin, "/admin/rules", false)
+	if !strings.Contains(body, "## Check-in") {
+		t.Errorf("edit form should show raw source:\n%s", body)
+	}
+}
+
 func TestAdminRulesEdit(t *testing.T) {
 	e := newEnv(t)
 	admin := e.loginAs(t, "admin@example.com", "admin")

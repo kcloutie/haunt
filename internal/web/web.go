@@ -120,6 +120,7 @@ func parseSet(page string, read func(name string) ([]byte, error)) (*template.Te
 		"sub":        func(a, b int) int { return a - b },
 		"humanrange": humanRange,
 		"daycount":   dayCount,
+		"ruleshtml":  rulesHTML,
 	})
 	for _, name := range []string{"layout.html", "partials.html", page + ".html"} {
 		src, err := read(name)

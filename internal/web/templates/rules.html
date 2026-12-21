@@ -5,7 +5,7 @@
 <p class="hint">Version {{.Version}} &middot; updated <span title="{{.UpdatedAt.Format "2006-01-02 15:04"}}">{{.UpdatedAt.Format "Jan 2, 2006"}}</span></p>
 
 <div class="rules-card">
-  <div class="rules-body">{{.Body}}</div>
+  <div class="rules-body">{{.Body | ruleshtml}}</div>
 </div>
 
 <p class="hint">You acknowledge these rules when you submit a reservation request. If they change before your stay is approved, you will be asked to accept the new version.</p>

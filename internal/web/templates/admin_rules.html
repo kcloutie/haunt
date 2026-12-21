@@ -8,6 +8,7 @@
 <form method="post" action="/admin/rules" class="request-form">
   <input type="hidden" name="csrf_token" value="{{.CSRF}}">
   <label>Rules text<textarea name="body" rows="10" maxlength="4096" required>{{.Body}}</textarea></label>
+  <p class="hint">Formatting: headings (<code># Title</code>), bold (<code>**bold**</code>), italic (<code>*italic*</code>), lists (<code>- item</code>, <code>1. item</code>). Blank lines separate paragraphs; a single line break stays a line break.</p>
   <button type="submit">Save rules</button>
 </form>
 
