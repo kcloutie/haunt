@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"bytes"
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
@@ -21,9 +22,9 @@ import (
 const facebookAPIVersion = "v21.0"
 
 // facebookProvider is a Facebook login backend. Unlike GitHub, Facebook
-// answers the token endpoint with a url-encoded body and reports failures as
-// JSON error objects (sometimes under HTTP 200), so the exchange is done by
-// hand rather than through oauth2's token client.
+// answers the token endpoint with a url-encoded or JSON success body and
+// reports failures as JSON error objects (sometimes under HTTP 200), so the
+// exchange is done by hand rather than through oauth2's token client.
 type facebookProvider struct {
 	config     oauth2.Config // auth URL and OAuth client credentials
 	appSecret  string        // app secret, used for appsecret_proof
@@ -74,10 +75,10 @@ func (p *facebookProvider) Exchange(ctx context.Context, code string) (*Claims, 
 }
 
 // exchangeToken trades the code for an access token. Facebook answers with a
-// url-encoded body ("access_token=...&token_type=bearer") on success and a
-// JSON error object on failure, including under HTTP 200. Credentials ride in
-// the POST form body (standard OAuth2, accepted by Graph) so they never enter
-// a URL that transport errors echo back to the visitor.
+// JSON error object on failure, including under HTTP 200; success bodies are
+// decoded by shape (see facebookAccessToken). Credentials ride in the POST
+// form body (standard OAuth2, accepted by Graph) so they never enter a URL
+// that transport errors echo back to the visitor.
 func (p *facebookProvider) exchangeToken(ctx context.Context, code string) (string, error) {
 	form := url.Values{
 		"client_id":     {p.config.ClientID},
@@ -105,15 +106,37 @@ func (p *facebookProvider) exchangeToken(ctx context.Context, code string) (stri
 	if resp.StatusCode != http.StatusOK {
 		return "", fmt.Errorf("facebook: token exchange returned %s", resp.Status)
 	}
-	vals, err := url.ParseQuery(string(body))
+	token, err := facebookAccessToken(body)
 	if err != nil {
 		return "", fmt.Errorf("facebook: parse token response: %w", err)
 	}
-	token := vals.Get("access_token")
 	if token == "" {
 		return "", fmt.Errorf("facebook: token response missing access_token")
 	}
 	return token, nil
+}
+
+// facebookAccessToken extracts the access token from a Graph token response.
+// Success is usually url-encoded ("access_token=...&token_type=bearer"), but
+// Graph also answers with a JSON object, so the body is decoded by shape
+// rather than trusting Content-Type. Error envelopes are handled earlier (see
+// facebookError).
+func facebookAccessToken(body []byte) (string, error) {
+	trimmed := bytes.TrimSpace(body)
+	if bytes.HasPrefix(trimmed, []byte("{")) {
+		var payload struct {
+			AccessToken string `json:"access_token"`
+		}
+		if err := json.Unmarshal(trimmed, &payload); err != nil {
+			return "", err
+		}
+		return payload.AccessToken, nil
+	}
+	vals, err := url.ParseQuery(string(trimmed))
+	if err != nil {
+		return "", err
+	}
+	return vals.Get("access_token"), nil
 }
 
 // fetchProfile reads the identity fields from Graph. The bearer token rides

@@ -157,6 +157,36 @@ func TestFacebookExchangeTokenError(t *testing.T) {
 	}
 }
 
+// TestFacebookExchangeJSONTokenResponse covers the other Graph quirk: the
+// token endpoint can answer success with a JSON object instead of the usual
+// url-encoded body, and that token must still be extracted.
+func TestFacebookExchangeJSONTokenResponse(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/oauth/access_token":
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"access_token":"tok","token_type":"bearer","expires_in":5184000}`))
+		case "/me":
+			if got := r.Header.Get("Authorization"); got != "Bearer tok" {
+				t.Errorf("missing bearer token: %q", got)
+			}
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"id":"102030","name":"Ada Lovelace","email":"ada@example.com"}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+
+	claims, err := newFacebookTestProvider(srv.URL).Exchange(context.Background(), "code")
+	if err != nil {
+		t.Fatalf("Exchange: %v", err)
+	}
+	if claims.Subject != "102030" || claims.Email != "ada@example.com" {
+		t.Errorf("claims = %+v", claims)
+	}
+}
+
 // TestFacebookExchangeErrorUnderHTTP200 covers the quirk that forces the
 // manual exchange: Graph reports some failures as a JSON error object under
 // HTTP 200, which an oauth2 token client would read as success.
