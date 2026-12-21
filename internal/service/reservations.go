@@ -41,7 +41,8 @@ type ReservationService struct {
 // NewReservations builds the service. loc is the property timezone used for
 // the past-date rule; adminEmails are config bootstrap admins who must be
 // notified even before they have logged in. publicURL is the app's base URL
-// linked from notification emails; a trailing slash is trimmed.
+// linked from notification emails; trailing slashes are trimmed so links never
+// carry duplicate separators.
 func NewReservations(st *store.Store, loc *time.Location, adminEmails []string, publicURL string) *ReservationService {
 	seen := make(map[string]bool, len(adminEmails))
 	var admins []string
@@ -57,7 +58,7 @@ func NewReservations(st *store.Store, loc *time.Location, adminEmails []string, 
 		st:          st,
 		loc:         loc,
 		adminEmails: admins,
-		publicURL:   strings.TrimSuffix(publicURL, "/"),
+		publicURL:   strings.TrimRight(publicURL, "/"),
 		clock:       time.Now,
 	}
 }

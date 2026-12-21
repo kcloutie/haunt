@@ -39,9 +39,9 @@ var utcMinus5 = time.FixedZone("UTC-5", -5*3600)
 
 func newSvc(t *testing.T, s *store.Store, admins []string) *service.ReservationService {
 	t.Helper()
-	// Trailing slash pins that the configured base URL is trimmed before
-	// email links are built.
-	svc := service.NewReservations(s, utcMinus5, admins, "https://haunt.example.com/")
+	// Extra trailing slashes pin that the whole run is trimmed before email
+	// links are built.
+	svc := service.NewReservations(s, utcMinus5, admins, "https://haunt.example.com///")
 	svc.SetClock(func() time.Time { return fixedClock() })
 	return svc
 }
