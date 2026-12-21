@@ -70,7 +70,7 @@ func NewFlow(s *store.Store, sm *SessionManager, secret []byte, admins []string)
 	}
 }
 
-// Register adds a login provider (google, entra, github, dev).
+// Register adds a login provider (google, entra, github, facebook, dev).
 func (f *Flow) Register(p Provider) { f.providers[p.Name()] = p }
 
 // Providers lists registered provider names for the login page.

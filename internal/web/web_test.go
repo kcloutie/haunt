@@ -33,6 +33,13 @@ type testEnv struct {
 
 func newEnv(t *testing.T) *testEnv {
 	t.Helper()
+	return newEnvWith(t, auth.NewGitHub("cid", "csecret", "http://localhost/auth/github/callback"))
+}
+
+// newEnvWith builds a router whose login flow registers exactly the given
+// providers, so tests can assert which buttons appear.
+func newEnvWith(t *testing.T, providers ...auth.Provider) *testEnv {
+	t.Helper()
 	st, err := store.Open(filepath.Join(t.TempDir(), "web.db"))
 	if err != nil {
 		t.Fatalf("store.Open: %v", err)
@@ -45,7 +52,9 @@ func newEnv(t *testing.T) *testEnv {
 	cfg := &config.Config{TZName: "UTC", SessionTTL: time.Hour}
 	sm := auth.NewSessionManager(st, cfg.SessionTTL, false)
 	flow := auth.NewFlow(st, sm, []byte("web-test-secret"), nil)
-	flow.Register(auth.NewGitHub("cid", "csecret", "http://localhost/auth/github/callback"))
+	for _, p := range providers {
+		flow.Register(p)
+	}
 	svc := service.NewReservations(st, cfg.Location(), nil)
 
 	deps := httpapi.Deps{Cfg: cfg, Sessions: sm, Flow: flow, Reservations: svc, Store: st}
@@ -197,8 +206,25 @@ func TestLoginPageIsPublic(t *testing.T) {
 	if !strings.Contains(body, "Sign in with GitHub") {
 		t.Errorf("login page missing provider button:\n%s", body)
 	}
+	if strings.Contains(body, "Sign in with Facebook") {
+		t.Errorf("login page shows an unconfigured provider button:\n%s", body)
+	}
 	if csp := resp.Header.Get("Content-Security-Policy"); !strings.Contains(csp, "script-src 'self'") {
 		t.Errorf("CSP = %q", csp)
+	}
+}
+
+func TestLoginPageShowsConfiguredFacebookButton(t *testing.T) {
+	e := newEnvWith(t, auth.NewFacebook("cid", "csecret", "http://localhost/auth/facebook/callback"))
+	resp, body := e.get(t, http.DefaultClient, "/login", false)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d, want 200", resp.StatusCode)
+	}
+	if !strings.Contains(body, "Sign in with Facebook") {
+		t.Errorf("login page missing facebook button:\n%s", body)
+	}
+	if !strings.Contains(body, `/auth/facebook/begin`) {
+		t.Errorf("login page facebook button does not link to the begin route:\n%s", body)
 	}
 }
 

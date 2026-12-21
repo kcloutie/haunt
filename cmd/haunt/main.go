@@ -361,6 +361,9 @@ func buildDeps(cfg *config.Config, st *store.Store) (httpapi.Deps, error) {
 	if cfg.GitHub.Enabled() {
 		flow.Register(auth.NewGitHub(cfg.GitHub.ClientID, cfg.GitHub.ClientSecret, callbackURL(cfg, "github")))
 	}
+	if cfg.Facebook.Enabled() {
+		flow.Register(auth.NewFacebook(cfg.Facebook.ClientID, cfg.Facebook.ClientSecret, callbackURL(cfg, "facebook")))
+	}
 	deps := httpapi.Deps{
 		Cfg:          cfg,
 		Sessions:     sm,

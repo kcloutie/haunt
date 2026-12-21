@@ -3,7 +3,7 @@
 A small reservation app for a cottage you share with friends and family.
 Signed-in users request whole days, an admin approves or rejects them from a
 queue, and everyone can see the calendar of pending and approved stays. Built
-with Go, SQLite, htmx, and OAuth (Google, Microsoft Entra ID, GitHub).
+with Go, SQLite, htmx, and OAuth (Google, Microsoft Entra ID, GitHub, Facebook).
 
 The architecture and product rules are documented in
 [docs/build-plan.md](docs/build-plan.md).
@@ -74,6 +74,7 @@ environment variables, CLI flags. Secrets are env-only by convention.
 | Google OAuth | `HAUNT_GOOGLE_CLIENT_ID`, `_SECRET` | `oauth.google.*` | empty |
 | Entra ID OAuth | `HAUNT_ENTRA_CLIENT_ID`, `_SECRET`, `HAUNT_ENTRA_TENANT` | `oauth.entra.*` | empty |
 | GitHub OAuth | `HAUNT_GITHUB_CLIENT_ID`, `_SECRET` | `oauth.github.*` | empty |
+| Facebook OAuth | `HAUNT_FACEBOOK_CLIENT_ID`, `_SECRET` | `oauth.facebook.*` | empty |
 
 Outside dev mode the server refuses to boot without a valid `public_url` and
 session secret, and refuses dev mode on non-loopback addresses unless
@@ -93,6 +94,12 @@ application per provider and set the redirect URI to
 - GitHub: Settings, Developer settings, OAuth Apps. Callback URL as above. The
   app needs the `user:email` read scope; users whose GitHub address is private
   must have a public primary email.
+- Facebook: Meta for Developers, create an app (type "Business"), add the
+  "Facebook Login" product. Scopes: `email public_profile`. Set the Valid OAuth
+  Redirect URIs to the callback URL above. While the app is in Development mode,
+  only admins, developers, and testers listed on the app can log in; submit for
+  App Review to make `email` available to the public. Accounts without a
+  verified email are rejected at login.
 
 Only providers with both client id and secret set are mounted; the rest stay
 hidden on the login page.
