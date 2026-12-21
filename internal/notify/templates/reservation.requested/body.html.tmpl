@@ -1,3 +1,3 @@
 <p>{{who .ActorName .ActorEmail}} requested {{.Range.Start}} to {{.Range.End}} ({{.Range.Days}} days).</p>
 {{if .Note}}<p>Note: {{.Note}}</p>{{end}}
-<p>Review it in the admin queue.</p>
+{{if .AppURL}}<p>Review it in the <a href="{{.AppURL}}">admin queue</a>.</p>{{else}}<p>Review it in the admin queue.</p>{{end}}

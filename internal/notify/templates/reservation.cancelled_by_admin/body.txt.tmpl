@@ -3,3 +3,7 @@
 {{end}}An administrator ({{who .ActorName .ActorEmail}}) cancelled your reservation from {{.Range.Start}} to {{.Range.End}} ({{.Range.Days}} days).
 
 If you have questions, reply to this message.
+{{if .AppURL}}
+View your reservations:
+{{.AppURL}}
+{{end}}

@@ -39,10 +39,18 @@ var utcMinus5 = time.FixedZone("UTC-5", -5*3600)
 
 func newSvc(t *testing.T, s *store.Store, admins []string) *service.ReservationService {
 	t.Helper()
-	svc := service.NewReservations(s, utcMinus5, admins)
+	// Extra trailing slashes pin that the whole run is trimmed before email
+	// links are built.
+	svc := service.NewReservations(s, utcMinus5, admins, "https://haunt.example.com///")
 	svc.SetClock(func() time.Time { return fixedClock() })
 	return svc
 }
+
+// App links the service must build into notification emails.
+const (
+	svcGuestLink = "https://haunt.example.com/mine"
+	svcAdminLink = "https://haunt.example.com/admin/queue"
+)
 
 func outboxRecipients(t *testing.T, s *store.Store, event string) []string {
 	t.Helper()
@@ -119,6 +127,14 @@ func TestCreateRequestHappyPath(t *testing.T) {
 	}
 	if !strings.Contains(body, "family visit") {
 		t.Errorf("email body missing note: %q", body)
+	}
+
+	// The admin notice links to the admin queue, not the guest page.
+	if !strings.Contains(body, svcAdminLink) {
+		t.Errorf("email body missing admin queue link: %q", body)
+	}
+	if strings.Contains(body, svcGuestLink) {
+		t.Errorf("email body should not link to the guest page: %q", body)
 	}
 }
 

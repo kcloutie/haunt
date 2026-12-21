@@ -4,3 +4,7 @@
 {{range .Blocked}}- {{.Start}} to {{.End}}
 {{end}}
 The admin who approved it can explain; your reservation was not cancelled.
+{{if .AppURL}}
+View your reservations:
+{{.AppURL}}
+{{end}}

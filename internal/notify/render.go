@@ -47,6 +47,10 @@ type Data struct {
 	// overlapped_force).
 	Forced  bool
 	Blocked []domain.DateRange
+	// AppURL is the absolute link to the app page for this notice: the admin
+	// queue for requested, "My reservations" for guest notices. Empty renders
+	// no link (e.g. a command with no configured public URL).
+	AppURL string
 }
 
 //go:embed templates/*/*.tmpl

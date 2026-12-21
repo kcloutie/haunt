@@ -23,18 +23,27 @@ const MaxNoteLen = 500
 // ErrNoteTooLong rejects notes over MaxNoteLen characters.
 var ErrNoteTooLong = errors.New("note too long")
 
+// App pages linked from reservation notification emails.
+const (
+	guestReservationsPath = "/mine"
+	adminQueuePath        = "/admin/queue"
+)
+
 // ReservationService runs reservation use cases against the store.
 type ReservationService struct {
 	st          *store.Store
 	loc         *time.Location
 	adminEmails []string // normalized config admins, deduped, in config order
+	publicURL   string   // trimmed base URL for email app links; empty renders none
 	clock       func() time.Time
 }
 
 // NewReservations builds the service. loc is the property timezone used for
 // the past-date rule; adminEmails are config bootstrap admins who must be
-// notified even before they have logged in.
-func NewReservations(st *store.Store, loc *time.Location, adminEmails []string) *ReservationService {
+// notified even before they have logged in. publicURL is the app's base URL
+// linked from notification emails; trailing slashes are trimmed so links never
+// carry duplicate separators.
+func NewReservations(st *store.Store, loc *time.Location, adminEmails []string, publicURL string) *ReservationService {
 	seen := make(map[string]bool, len(adminEmails))
 	var admins []string
 	for _, e := range adminEmails {
@@ -49,8 +58,18 @@ func NewReservations(st *store.Store, loc *time.Location, adminEmails []string) 
 		st:          st,
 		loc:         loc,
 		adminEmails: admins,
+		publicURL:   strings.TrimRight(publicURL, "/"),
 		clock:       time.Now,
 	}
+}
+
+// appLink builds an absolute link to an app page for notification emails. An
+// unconfigured public URL yields "", which templates render as no link.
+func (s *ReservationService) appLink(path string) string {
+	if s.publicURL == "" {
+		return ""
+	}
+	return s.publicURL + path
 }
 
 // SetClock overrides the wall clock (tests).
@@ -115,6 +134,7 @@ func (s *ReservationService) CreateRequest(ctx context.Context, actorID int64, r
 		subject, bodyText, bodyHTML, err := notify.Render(notify.EventRequested, notify.Data{
 			ActorName: actor.Name, ActorEmail: actor.Email,
 			Range: rng, Note: note,
+			AppURL: s.appLink(adminQueuePath),
 		})
 		if err != nil {
 			return err

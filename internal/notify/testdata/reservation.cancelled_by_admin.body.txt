@@ -3,3 +3,6 @@ Hi Grace Hopper,
 An administrator (Ada Lovelace <ada@example.com>) cancelled your reservation from 2027-01-10 to 2027-01-12 (3 days).
 
 If you have questions, reply to this message.
+
+View your reservations:
+https://haunt.example.com/mine

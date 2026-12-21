@@ -2,3 +2,4 @@
 <p>An admin force-approved the reservation {{.Range.Start}} to {{.Range.End}}. It overlaps your approved reservation(s):</p>
 <ul>{{range .Blocked}}<li>{{.Start}} to {{.End}}</li>{{end}}</ul>
 <p>The admin who approved it can explain; your reservation was not cancelled.</p>
+{{if .AppURL}}<p><a href="{{.AppURL}}">View your reservations</a></p>{{end}}

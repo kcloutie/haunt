@@ -5,3 +5,6 @@ Your reservation 2027-01-10 to 2027-01-12 was not approved.
 Reason: Cottage maintenance that week.
 
 You are welcome to request different dates.
+
+View your reservations:
+https://haunt.example.com/mine

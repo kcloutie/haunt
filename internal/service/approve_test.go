@@ -207,6 +207,9 @@ func TestForceApproveOverApproved(t *testing.T) {
 	if !strings.Contains(body, a.Range.Start) || !strings.Contains(strings.ToLower(body), "overlap") {
 		t.Fatalf("approved mail body = %q, want overlap mention with %s", body, a.Range.Start)
 	}
+	if !strings.Contains(body, svcGuestLink) {
+		t.Errorf("approved mail body missing guest link: %q", body)
+	}
 
 	// Each affected owner gets exactly one overlapped_force mail.
 	if n := countOutbox(t, s, "reservation.overlapped_force", "a@example.com"); n != 1 {
@@ -218,6 +221,9 @@ func TestForceApproveOverApproved(t *testing.T) {
 	fb := outboxBody(t, s, "reservation.overlapped_force", "a@example.com")
 	if !strings.Contains(fb, b.Range.Start) || !strings.Contains(fb, a.Range.Start) {
 		t.Fatalf("overlapped_force body = %q, want both ranges", fb)
+	}
+	if !strings.Contains(fb, svcGuestLink) {
+		t.Errorf("overlapped_force body missing guest link: %q", fb)
 	}
 }
 
@@ -271,6 +277,9 @@ func TestRejectPending(t *testing.T) {
 	body := outboxBody(t, s, "reservation.rejected", "owner@example.com")
 	if !strings.Contains(body, "already booked that weekend") {
 		t.Fatalf("rejected mail body = %q, want reason", body)
+	}
+	if !strings.Contains(body, svcGuestLink) {
+		t.Errorf("rejected mail body missing guest link: %q", body)
 	}
 
 	// Non-pending and unknown behave like approve.

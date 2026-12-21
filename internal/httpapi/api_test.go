@@ -43,7 +43,7 @@ func newAPIEnv(t *testing.T) *apiEnv {
 	cfg := &config.Config{TZName: "UTC", SessionTTL: time.Hour}
 	sm := auth.NewSessionManager(st, cfg.SessionTTL, false)
 	flow := auth.NewFlow(st, sm, []byte("api-test-secret"), nil)
-	svc := service.NewReservations(st, cfg.Location(), nil)
+	svc := service.NewReservations(st, cfg.Location(), nil, cfg.PublicURL)
 
 	deps := httpapi.Deps{Cfg: cfg, Sessions: sm, Flow: flow, Reservations: svc, Store: st}
 	srv := httptest.NewServer(httpapi.NewRouter(deps))

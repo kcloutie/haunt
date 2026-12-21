@@ -13,6 +13,13 @@ import (
 
 var update = flag.Bool("update", false, "rewrite golden files under testdata")
 
+// Guest and admin app links pinned into the goldens: guest notices point at
+// "My reservations", the admin request notice points at the admin queue.
+const (
+	goldenGuestLink = "https://haunt.example.com/mine"
+	goldenAdminLink = "https://haunt.example.com/admin/queue"
+)
+
 // goldenData pins one representative payload per event. The golden files are
 // the contract: template edits that change wording must update them
 // deliberately with `go test ./internal/notify -update`.
@@ -27,6 +34,7 @@ func goldenData(event notify.Event) notify.Data {
 			ActorEmail:     "grace@example.com",
 			Range:          stay,
 			Note:           "Quiet weekend, arriving late.",
+			AppURL:         goldenAdminLink,
 		}
 	case notify.EventApproved:
 		return notify.Data{
@@ -35,6 +43,7 @@ func goldenData(event notify.Event) notify.Data {
 			ActorName:      "Ada Lovelace",
 			ActorEmail:     "ada@example.com",
 			Range:          stay,
+			AppURL:         goldenGuestLink,
 		}
 	case notify.EventRejected:
 		return notify.Data{
@@ -44,6 +53,7 @@ func goldenData(event notify.Event) notify.Data {
 			ActorEmail:     "ada@example.com",
 			Range:          stay,
 			Reason:         "Cottage maintenance that week.",
+			AppURL:         goldenGuestLink,
 		}
 	case notify.EventCancelledByAdmin:
 		return notify.Data{
@@ -52,6 +62,7 @@ func goldenData(event notify.Event) notify.Data {
 			ActorName:      "Ada Lovelace",
 			ActorEmail:     "ada@example.com",
 			Range:          stay,
+			AppURL:         goldenGuestLink,
 		}
 	case notify.EventOverlappedForce:
 		return notify.Data{
@@ -64,6 +75,7 @@ func goldenData(event notify.Event) notify.Data {
 				{Start: "2027-01-10", End: "2027-01-12"},
 				{Start: "2027-01-14", End: "2027-01-16"},
 			},
+			AppURL: goldenGuestLink,
 		}
 	}
 	panic("unknown event " + string(event))
@@ -189,5 +201,78 @@ func TestRenderHTMLEscapes(t *testing.T) {
 func TestRenderUnknownEvent(t *testing.T) {
 	if _, _, _, err := notify.Render("reservation.made_up", notify.Data{}); err == nil {
 		t.Fatal("unknown event should error")
+	}
+}
+
+// TestRenderAppLinks pins the link rule: every event renders exactly one app
+// link, and the text and HTML parts agree on the same URL.
+func TestRenderAppLinks(t *testing.T) {
+	events := []notify.Event{
+		notify.EventRequested,
+		notify.EventApproved,
+		notify.EventRejected,
+		notify.EventCancelledByAdmin,
+		notify.EventOverlappedForce,
+	}
+	for _, ev := range events {
+		data := goldenData(ev)
+		_, text, htmlBody, err := notify.Render(ev, data)
+		if err != nil {
+			t.Fatalf("%s: %v", ev, err)
+		}
+		if n := strings.Count(text, data.AppURL); n != 1 {
+			t.Errorf("%s: text has %d copies of %q:\n%s", ev, n, data.AppURL, text)
+		}
+		if n := strings.Count(htmlBody, `href="`+data.AppURL+`"`); n != 1 {
+			t.Errorf("%s: HTML has %d hrefs for %q:\n%s", ev, n, data.AppURL, htmlBody)
+		}
+		if n := strings.Count(htmlBody, "href="); n != 1 {
+			t.Errorf("%s: HTML should carry exactly one link, got %d:\n%s", ev, n, htmlBody)
+		}
+	}
+}
+
+// TestRenderNoAppLink: an empty AppURL (no configured public URL) renders no
+// link and leaves no dangling markup or bare scheme behind.
+func TestRenderNoAppLink(t *testing.T) {
+	events := []notify.Event{
+		notify.EventRequested,
+		notify.EventApproved,
+		notify.EventRejected,
+		notify.EventCancelledByAdmin,
+		notify.EventOverlappedForce,
+	}
+	for _, ev := range events {
+		data := goldenData(ev)
+		data.AppURL = ""
+		_, text, htmlBody, err := notify.Render(ev, data)
+		if err != nil {
+			t.Fatalf("%s: %v", ev, err)
+		}
+		if strings.Contains(text, "http") {
+			t.Errorf("%s: text should have no link:\n%s", ev, text)
+		}
+		if strings.Contains(htmlBody, "href=") {
+			t.Errorf("%s: HTML should have no link:\n%s", ev, htmlBody)
+		}
+	}
+}
+
+// TestRenderAppLinkEscaped: AppURL rides through html/template attribute
+// escaping, so a quote in the configured URL cannot break out of href.
+func TestRenderAppLinkEscaped(t *testing.T) {
+	_, _, htmlBody, err := notify.Render(notify.EventApproved, notify.Data{
+		RecipientEmail: "grace@example.com",
+		Range:          domain.DateRange{Start: "2027-01-10", End: "2027-01-12"},
+		AppURL:         `https://x.example.com/mine?a"onload="alert(1)`,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(htmlBody, `"onload="`) {
+		t.Errorf("AppURL broke out of the href attribute:\n%s", htmlBody)
+	}
+	if !strings.Contains(htmlBody, "%22") {
+		t.Errorf("expected URL-escaped quote in href:\n%s", htmlBody)
 	}
 }

@@ -120,6 +120,7 @@ func (s *ReservationService) Approve(ctx context.Context, adminID, resID int64, 
 		subject, bodyText, bodyHTML, err := notify.Render(notify.EventApproved, notify.Data{
 			RecipientName: owner.Name, RecipientEmail: owner.Email,
 			Range: res.Range, Forced: forced, Blocked: emailRanges(blocked),
+			AppURL: s.appLink(guestReservationsPath),
 		})
 		if err != nil {
 			return err
@@ -134,7 +135,7 @@ func (s *ReservationService) Approve(ctx context.Context, adminID, resID int64, 
 			return err
 		}
 		if forced {
-			return notifyOverlappedOwners(ctx, tx, res.Range, blocked)
+			return s.notifyOverlappedOwners(ctx, tx, res.Range, blocked)
 		}
 		return nil
 	})
@@ -180,6 +181,7 @@ func (s *ReservationService) Reject(ctx context.Context, adminID, resID int64, r
 		subject, bodyText, bodyHTML, err := notify.Render(notify.EventRejected, notify.Data{
 			RecipientName: owner.Name, RecipientEmail: owner.Email,
 			Range: res.Range, Reason: reason,
+			AppURL: s.appLink(guestReservationsPath),
 		})
 		if err != nil {
 			return err
@@ -236,7 +238,7 @@ func (s *ReservationService) AdminQueue(ctx context.Context) ([]QueueEntry, erro
 // notifyOverlappedOwners sends one reservation.overlapped_force mail per
 // affected owner (deduped when they hold several overlapped rows), in order
 // of first appearance so outbox rows are deterministic.
-func notifyOverlappedOwners(ctx context.Context, tx *store.Tx, forced domain.DateRange, blocked []store.Reservation) error {
+func (s *ReservationService) notifyOverlappedOwners(ctx context.Context, tx *store.Tx, forced domain.DateRange, blocked []store.Reservation) error {
 	var ownerIDs []int64
 	byOwner := make(map[int64][]store.Reservation, len(blocked))
 	for _, b := range blocked {
@@ -253,6 +255,7 @@ func notifyOverlappedOwners(ctx context.Context, tx *store.Tx, forced domain.Dat
 		subject, bodyText, bodyHTML, err := notify.Render(notify.EventOverlappedForce, notify.Data{
 			RecipientName: owner.Name, RecipientEmail: owner.Email,
 			Range: forced, Blocked: emailRanges(byOwner[id]),
+			AppURL: s.appLink(guestReservationsPath),
 		})
 		if err != nil {
 			return err
