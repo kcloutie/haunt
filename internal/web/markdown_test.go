@@ -122,6 +122,36 @@ func TestRulesHTMLNeutralizesUnsafeMarkup(t *testing.T) {
 			contains: "<p>alt</p>",
 			excludes: []string{"<a ", "<img", "href", "javascript:", "evil.example"},
 		},
+		{
+			name:     "fenced code becomes escaped literal text",
+			in:       "```\n<script>alert(1)</script>\n```",
+			contains: "&lt;script&gt;alert(1)&lt;/script&gt;",
+			excludes: []string{"<pre>", "<code>", "<script>"},
+		},
+		{
+			name:     "multi-line html block keeps its closure as escaped text",
+			in:       "<div>\nalert(1)\n</div>",
+			contains: "&lt;/div&gt;",
+			excludes: []string{"<div>", "</div>"},
+		},
+		{
+			name:     "blockquote loses its wrapper and keeps its text",
+			in:       "> No shoes inside\n> After 10pm",
+			contains: "<p>No shoes inside<br>\nAfter 10pm</p>",
+			excludes: []string{"<blockquote>"},
+		},
+		{
+			name:     "thematic breaks are dropped",
+			in:       "No fires\n\n---\n\nQuiet hours",
+			contains: "<p>No fires</p>",
+			excludes: []string{"<hr>"},
+		},
+		{
+			name:     "inline code collapses to plain text",
+			in:       "Check the `wifi` password",
+			contains: "<p>Check the wifi password</p>",
+			excludes: []string{"<code>"},
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

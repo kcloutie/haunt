@@ -9,14 +9,19 @@ import (
 	"github.com/yuin/goldmark/ast"
 	"github.com/yuin/goldmark/renderer"
 	"github.com/yuin/goldmark/renderer/html"
+	"github.com/yuin/goldmark/text"
 	"github.com/yuin/goldmark/util"
 )
 
-// rulesMarkdown renders house-rules source as a CommonMark subset: headings,
-// emphasis, lists, code spans, and quotes. Raw HTML is escaped to literal
-// text and links and images collapse to their visible text, so admin-authored
-// rules can never inject live markup into guest pages. Single newlines become
-// <br> so plain-text rules keep the line breaks their author typed.
+// rulesMarkdown renders house-rules source as the documented subset: headings,
+// bold, italic, ordered and unordered lists, and paragraph breaks. Anything
+// outside that subset is neutralized rather than rendered live: raw HTML and
+// fenced code become escaped literal text, links, images, autolinks, and inline
+// code collapse to their visible text, blockquotes lose their wrapper, and
+// thematic breaks are dropped. Admin-authored rules can therefore never inject
+// live markup into guest pages, and the rendered surface cannot silently grow
+// past what the admin hint advertises. Single newlines become <br> so
+// plain-text rules keep the line breaks their author typed.
 var rulesMarkdown = goldmark.New(
 	goldmark.WithRendererOptions(
 		html.WithHardWraps(),
@@ -32,24 +37,32 @@ type rulesRenderer struct{}
 func (rulesRenderer) RegisterFuncs(reg renderer.NodeRendererFuncRegisterer) {
 	reg.Register(ast.KindHTMLBlock, renderEscapedSource)
 	reg.Register(ast.KindRawHTML, renderEscapedSource)
+	reg.Register(ast.KindFencedCodeBlock, renderEscapedSource)
 	reg.Register(ast.KindAutoLink, renderEscapedLabel)
 	reg.Register(ast.KindLink, renderInnerText)
 	reg.Register(ast.KindImage, renderInnerText)
+	reg.Register(ast.KindCodeSpan, renderInnerText)
+	reg.Register(ast.KindBlockquote, renderInnerText)
+	reg.Register(ast.KindThematicBreak, renderNothing)
 }
 
-// renderEscapedSource writes the node's original source escaped, so typed
-// HTML shows up as the literal text the admin entered. Inline tags arrive as
-// RawHTML segment lists; whole blocks arrive as HTMLBlock segments.
+// renderEscapedSource writes the node's original source escaped, so typed HTML
+// or fenced code shows up as the literal text the admin entered. Inline tags
+// arrive as RawHTML segment lists; whole blocks arrive as HTMLBlock or
+// FencedCodeBlock segments. An HTML block's closing line lives in ClosureLine,
+// not Lines(), so it is written separately when present.
 func renderEscapedSource(w util.BufWriter, source []byte, n ast.Node, entering bool) (ast.WalkStatus, error) {
 	if !entering {
 		return ast.WalkSkipChildren, nil
 	}
 	switch node := n.(type) {
 	case *ast.HTMLBlock:
-		segs := node.Lines()
-		for i := 0; i < segs.Len(); i++ {
-			seg := segs.At(i)
-			if _, err := w.Write(util.EscapeHTML(seg.Value(source))); err != nil {
+		if err := writeEscapedLines(w, node.Lines(), source); err != nil {
+			return ast.WalkSkipChildren, err
+		}
+		if node.HasClosure() {
+			closure := node.ClosureLine
+			if _, err := w.Write(util.EscapeHTML(closure.Value(source))); err != nil {
 				return ast.WalkSkipChildren, err
 			}
 		}
@@ -60,8 +73,23 @@ func renderEscapedSource(w util.BufWriter, source []byte, n ast.Node, entering b
 				return ast.WalkSkipChildren, err
 			}
 		}
+	case *ast.FencedCodeBlock:
+		if err := writeEscapedLines(w, node.Lines(), source); err != nil {
+			return ast.WalkSkipChildren, err
+		}
 	}
 	return ast.WalkSkipChildren, nil
+}
+
+// writeEscapedLines writes each source segment of a block node HTML-escaped.
+func writeEscapedLines(w util.BufWriter, segs *text.Segments, source []byte) error {
+	for i := 0; i < segs.Len(); i++ {
+		seg := segs.At(i)
+		if _, err := w.Write(util.EscapeHTML(seg.Value(source))); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // renderEscapedLabel writes an autolink's URL as escaped plain text.
@@ -77,13 +105,19 @@ func renderEscapedLabel(w util.BufWriter, source []byte, n ast.Node, entering bo
 	return ast.WalkSkipChildren, err
 }
 
-// renderInnerText drops the anchor or img wrapper and renders only the
-// children, so link and image syntax leaves just its visible text.
+// renderInnerText drops the wrapper element and renders only the children, so
+// link, image, inline-code, and blockquote syntax leaves just its visible text.
 func renderInnerText(w util.BufWriter, source []byte, n ast.Node, entering bool) (ast.WalkStatus, error) {
 	if !entering {
 		return ast.WalkSkipChildren, nil
 	}
 	return ast.WalkContinue, nil
+}
+
+// renderNothing emits nothing for a node that has no representation in the
+// documented subset, such as a thematic break.
+func renderNothing(w util.BufWriter, source []byte, n ast.Node, entering bool) (ast.WalkStatus, error) {
+	return ast.WalkSkipChildren, nil
 }
 
 // rulesHTML converts house-rules source text to safe HTML for display. The
