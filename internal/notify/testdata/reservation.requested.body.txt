@@ -2,4 +2,5 @@ Grace Hopper <grace@example.com> requested 2027-01-10 to 2027-01-12 (3 days).
 
 Note: Quiet weekend, arriving late.
 
-Review it in the admin queue: https://haunt.example.com/admin/queue
+Review it in the admin queue:
+https://haunt.example.com/admin/queue

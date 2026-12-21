@@ -4,4 +4,5 @@ An administrator (Ada Lovelace <ada@example.com>) cancelled your reservation fro
 
 If you have questions, reply to this message.
 
-View your reservations: https://haunt.example.com/mine
+View your reservations:
+https://haunt.example.com/mine

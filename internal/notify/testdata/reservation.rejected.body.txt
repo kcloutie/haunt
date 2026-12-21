@@ -6,4 +6,5 @@ Reason: Cottage maintenance that week.
 
 You are welcome to request different dates.
 
-View your reservations: https://haunt.example.com/mine
+View your reservations:
+https://haunt.example.com/mine

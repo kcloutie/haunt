@@ -2,4 +2,5 @@ Hi Grace Hopper,
 
 Your reservation 2027-01-10 to 2027-01-12 (3 days) is approved.
 
-View your reservations: https://haunt.example.com/mine
+View your reservations:
+https://haunt.example.com/mine
