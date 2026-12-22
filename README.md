@@ -149,7 +149,9 @@ and send its `version` as `"rules_version"`. A missing acknowledgment returns
 guest must re-read and send the new version. Admins edit the rules from the
 web UI at `/admin/rules`; each save bumps the version, and pending requests
 whose acknowledgment went stale are flagged in the queue and blocked from
-approval until re-accepted.
+approval until re-accepted. The stored body is plain source text; guest pages
+render it as a limited Markdown subset (headings, bold, italic, lists) with
+any typed HTML shown as escaped literal text.
 
 ## Deployment
 

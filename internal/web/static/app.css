@@ -288,7 +288,9 @@ button.danger, .actions button.danger {
 /* House rules: the card above the request form and its standalone pages. */
 .rules-card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 0.9rem 1.1rem; margin: 0 0 1rem; }
 .rules-card h3 { margin: 0 0 0.4rem; font-size: 1rem; }
-.rules-body { white-space: pre-wrap; overflow-wrap: anywhere; }
+.rules-body { overflow-wrap: anywhere; }
+.rules-body > :first-child { margin-top: 0; }
+.rules-body > :last-child { margin-bottom: 0; }
 form.request-form label.rules-accept { display: flex; flex-direction: row; align-items: center; gap: 0.45rem; font-weight: 500; }
 form.request-form label.rules-accept input { width: auto; }
 

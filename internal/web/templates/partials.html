@@ -20,7 +20,7 @@
 {{if .Error}}<p class="alert error" role="alert">{{.Error}}</p>{{end}}
 <div class="rules-card">
   <h3>House rules</h3>
-  <div class="rules-body">{{.RulesBody}}</div>
+  <div class="rules-body">{{.RulesBody | ruleshtml}}</div>
   <p class="hint"><a href="/rules">Read the house rules</a></p>
 </div>
 <form method="post" action="/request" class="request-form" hx-post="/request" hx-target="#request-form" hx-swap="outerHTML">
