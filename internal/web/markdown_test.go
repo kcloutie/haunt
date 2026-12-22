@@ -152,6 +152,12 @@ func TestRulesHTMLNeutralizesUnsafeMarkup(t *testing.T) {
 			contains: "<p>Check the wifi password</p>",
 			excludes: []string{"<code>"},
 		},
+		{
+			name:     "indented code inside a blockquote is escaped literal text",
+			in:       ">     quiet after 10pm",
+			contains: "quiet after 10pm",
+			excludes: []string{"<pre>", "<code>", "<blockquote>"},
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

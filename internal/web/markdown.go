@@ -15,13 +15,14 @@ import (
 
 // rulesMarkdown renders house-rules source as the documented subset: headings,
 // bold, italic, ordered and unordered lists, and paragraph breaks. Anything
-// outside that subset is neutralized rather than rendered live: raw HTML and
-// fenced code become escaped literal text, links, images, autolinks, and inline
-// code collapse to their visible text, blockquotes lose their wrapper, and
-// thematic breaks are dropped. Admin-authored rules can therefore never inject
-// live markup into guest pages, and the rendered surface cannot silently grow
-// past what the admin hint advertises. Single newlines become <br> so
-// plain-text rules keep the line breaks their author typed.
+// outside that subset is neutralized rather than rendered live: raw HTML,
+// fenced code, and indented code become escaped literal text, links, images,
+// autolinks, and inline code collapse to their visible text, blockquotes lose
+// their wrapper, and thematic breaks are dropped. Admin-authored rules can
+// therefore never inject live markup into guest pages, and the rendered
+// surface cannot silently grow past what the admin hint advertises. Single
+// newlines become <br> so plain-text rules keep the line breaks their author
+// typed.
 var rulesMarkdown = goldmark.New(
 	goldmark.WithRendererOptions(
 		html.WithHardWraps(),
@@ -38,6 +39,7 @@ func (rulesRenderer) RegisterFuncs(reg renderer.NodeRendererFuncRegisterer) {
 	reg.Register(ast.KindHTMLBlock, renderEscapedSource)
 	reg.Register(ast.KindRawHTML, renderEscapedSource)
 	reg.Register(ast.KindFencedCodeBlock, renderEscapedSource)
+	reg.Register(ast.KindCodeBlock, renderEscapedSource)
 	reg.Register(ast.KindAutoLink, renderEscapedLabel)
 	reg.Register(ast.KindLink, renderInnerText)
 	reg.Register(ast.KindImage, renderInnerText)
@@ -47,10 +49,10 @@ func (rulesRenderer) RegisterFuncs(reg renderer.NodeRendererFuncRegisterer) {
 }
 
 // renderEscapedSource writes the node's original source escaped, so typed HTML
-// or fenced code shows up as the literal text the admin entered. Inline tags
-// arrive as RawHTML segment lists; whole blocks arrive as HTMLBlock or
-// FencedCodeBlock segments. An HTML block's closing line lives in ClosureLine,
-// not Lines(), so it is written separately when present.
+// or code shows up as the literal text the admin entered. Inline tags arrive
+// as RawHTML segment lists; HTMLBlock, FencedCodeBlock, and indented CodeBlock
+// carry their body in Lines(). An HTML block's closing line lives in
+// ClosureLine, not Lines(), so it is written separately when present.
 func renderEscapedSource(w util.BufWriter, source []byte, n ast.Node, entering bool) (ast.WalkStatus, error) {
 	if !entering {
 		return ast.WalkSkipChildren, nil
@@ -73,7 +75,7 @@ func renderEscapedSource(w util.BufWriter, source []byte, n ast.Node, entering b
 				return ast.WalkSkipChildren, err
 			}
 		}
-	case *ast.FencedCodeBlock:
+	case interface{ Lines() *text.Segments }:
 		if err := writeEscapedLines(w, node.Lines(), source); err != nil {
 			return ast.WalkSkipChildren, err
 		}
