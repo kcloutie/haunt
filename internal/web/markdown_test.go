@@ -57,6 +57,12 @@ func TestRulesHTML(t *testing.T) {
 			want: "<ol>\n<li>Wipe the table</li>\n<li>Start the fire</li>\n</ol>\n",
 		},
 		{
+			name: "two-digit list keeps continuation paragraphs nested",
+			in:   "9. Nine rules\n\n10. Ten rules\n\n    Second paragraph of item ten",
+			want: "<ol start=\"9\">\n<li>\n<p>Nine rules</p>\n</li>\n<li>\n<p>Ten rules</p>\n" +
+				"<p>Second paragraph of item ten</p>\n</li>\n</ol>\n",
+		},
+		{
 			name: "empty input renders nothing",
 			in:   "",
 			want: "",
@@ -133,6 +139,14 @@ func TestRulesHTMLNeutralizesUnsafeMarkup(t *testing.T) {
 			in:       "<div>\nalert(1)\n</div>",
 			contains: "&lt;/div&gt;",
 			excludes: []string{"<div>", "</div>"},
+		},
+		{
+			// A CommonMark type 1 block ends on its closing tag line, which
+			// goldmark stores in ClosureLine rather than Lines().
+			name:     "html block closing line is escaped",
+			in:       "<pre>\n<b>quiet after 10pm</b>\n</pre>",
+			contains: "&lt;/pre&gt;",
+			excludes: []string{"<pre>", "</pre>", "<b>"},
 		},
 		{
 			name:     "blockquote loses its wrapper and keeps its text",

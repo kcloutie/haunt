@@ -3,6 +3,7 @@ package web
 import (
 	"bytes"
 	"html/template"
+	"io"
 	"strings"
 
 	"github.com/yuin/goldmark"
@@ -16,13 +17,13 @@ import (
 // rulesMarkdown renders house-rules source as the documented subset: headings,
 // bold, italic, ordered and unordered lists, and paragraph breaks. Anything
 // outside that subset is neutralized rather than rendered live: raw HTML,
-// fenced code, and indented code become escaped literal text, links, images,
-// autolinks, and inline code collapse to their visible text, blockquotes lose
-// their wrapper, and thematic breaks are dropped. Admin-authored rules can
-// therefore never inject live markup into guest pages, and the rendered
-// surface cannot silently grow past what the admin hint advertises. Single
-// newlines become <br> so plain-text rules keep the line breaks their author
-// typed.
+// fenced code, and indented code become escaped literal paragraphs, links,
+// images, autolinks, and inline code collapse to their visible text,
+// blockquotes lose their wrapper, and thematic breaks are dropped. Admin
+// rules can therefore never inject live markup into guest pages, and the
+// rendered surface cannot silently grow past what the admin hint advertises.
+// Single newlines become <br> so plain-text rules keep the line breaks their
+// author typed.
 var rulesMarkdown = goldmark.New(
 	goldmark.WithRendererOptions(
 		html.WithHardWraps(),
@@ -48,26 +49,18 @@ func (rulesRenderer) RegisterFuncs(reg renderer.NodeRendererFuncRegisterer) {
 	reg.Register(ast.KindThematicBreak, renderNothing)
 }
 
-// renderEscapedSource writes the node's original source escaped, so typed HTML
-// or code shows up as the literal text the admin entered. Inline tags arrive
-// as RawHTML segment lists; HTMLBlock, FencedCodeBlock, and indented CodeBlock
-// carry their body in Lines(). An HTML block's closing line lives in
-// ClosureLine, not Lines(), so it is written separately when present.
+// renderEscapedSource writes the node's original source HTML-escaped, so typed
+// HTML or code shows up as literal text the admin entered. Block-level nodes
+// (HTMLBlock, FencedCodeBlock, indented CodeBlock) arrive wrapped in a
+// paragraph so escaped prose keeps its shape; inline RawHTML segments stay
+// unwrapped. An HTML block's closing line lives in ClosureLine, not Lines(),
+// so it is appended separately when present.
 func renderEscapedSource(w util.BufWriter, source []byte, n ast.Node, entering bool) (ast.WalkStatus, error) {
 	if !entering {
 		return ast.WalkSkipChildren, nil
 	}
+	var body bytes.Buffer
 	switch node := n.(type) {
-	case *ast.HTMLBlock:
-		if err := writeEscapedLines(w, node.Lines(), source); err != nil {
-			return ast.WalkSkipChildren, err
-		}
-		if node.HasClosure() {
-			closure := node.ClosureLine
-			if _, err := w.Write(util.EscapeHTML(closure.Value(source))); err != nil {
-				return ast.WalkSkipChildren, err
-			}
-		}
 	case *ast.RawHTML:
 		for i := 0; i < node.Segments.Len(); i++ {
 			seg := node.Segments.At(i)
@@ -75,16 +68,34 @@ func renderEscapedSource(w util.BufWriter, source []byte, n ast.Node, entering b
 				return ast.WalkSkipChildren, err
 			}
 		}
-	case interface{ Lines() *text.Segments }:
-		if err := writeEscapedLines(w, node.Lines(), source); err != nil {
+		return ast.WalkSkipChildren, nil
+	case *ast.HTMLBlock:
+		if err := writeEscapedLines(&body, node.Lines(), source); err != nil {
 			return ast.WalkSkipChildren, err
 		}
+		if node.HasClosure() {
+			body.Write(util.EscapeHTML(node.ClosureLine.Value(source)))
+		}
+	case interface{ Lines() *text.Segments }:
+		if err := writeEscapedLines(&body, node.Lines(), source); err != nil {
+			return ast.WalkSkipChildren, err
+		}
+	}
+	if _, err := w.WriteString("<p>"); err != nil {
+		return ast.WalkSkipChildren, err
+	}
+	if _, err := w.Write(bytes.TrimRight(body.Bytes(), "\n")); err != nil {
+		return ast.WalkSkipChildren, err
+	}
+	_, err := w.WriteString("</p>\n")
+	if err != nil {
+		return ast.WalkSkipChildren, err
 	}
 	return ast.WalkSkipChildren, nil
 }
 
 // writeEscapedLines writes each source segment of a block node HTML-escaped.
-func writeEscapedLines(w util.BufWriter, segs *text.Segments, source []byte) error {
+func writeEscapedLines(w io.Writer, segs *text.Segments, source []byte) error {
 	for i := 0; i < segs.Len(); i++ {
 		seg := segs.At(i)
 		if _, err := w.Write(util.EscapeHTML(seg.Value(source))); err != nil {
@@ -131,24 +142,6 @@ func rulesHTML(source string) template.HTML {
 	}
 	var sb bytes.Buffer
 	// Convert only reports writer errors, and a bytes.Buffer cannot fail.
-	_ = rulesMarkdown.Convert(flattenIndent(source), &sb)
+	_ = rulesMarkdown.Convert([]byte(source), &sb)
 	return template.HTML(sb.String())
-}
-
-// flattenIndent caps each line's leading whitespace at three spaces. Four
-// spaces or a tab would open an indented code block, which would silently
-// restyle plain-text rules that use indentation for visual grouping; three
-// spaces still nests list items.
-func flattenIndent(source string) []byte {
-	lines := strings.Split(source, "\n")
-	for i, line := range lines {
-		end := 0
-		for end < len(line) && (line[end] == ' ' || line[end] == '\t') {
-			end++
-		}
-		if width := strings.Count(line[:end], " ") + 4*strings.Count(line[:end], "\t"); width > 3 {
-			lines[i] = "   " + line[end:]
-		}
-	}
-	return []byte(strings.Join(lines, "\n"))
 }
