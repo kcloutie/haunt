@@ -237,7 +237,8 @@ func TestHomeRendersCalendarAndVisibleList(t *testing.T) {
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("status = %d, want 200", resp.StatusCode)
 	}
-	for _, want := range []string{"<!doctype html>", "June 2027", "cal-grid", "badge pending", "2027-06-10"} {
+	for _, want := range []string{"<!doctype html>", "June 2027", "cal-grid", "badge pending", "2027-06-10",
+		`id="start_date"`, `id="end_date"`, "date-row", "conflict-warning"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("home page missing %q", want)
 		}
@@ -307,6 +308,122 @@ func TestRequestFormValidationFeedback(t *testing.T) {
 	}
 	if !strings.Contains(body, `name="start" value="2027-06-12"`) {
 		t.Errorf("fragment should keep the submitted start date")
+	}
+}
+
+// conflictAttr extracts the data-conflicts attribute (the advisory overlap
+// JSON embedded on #request-form) from a rendered page or fragment.
+func conflictAttr(t *testing.T, body string) string {
+	t.Helper()
+	const key = `data-conflicts="`
+	i := strings.Index(body, key)
+	if i < 0 {
+		t.Fatal("body lacks data-conflicts attribute")
+	}
+	rest := body[i+len(key):]
+	j := strings.IndexByte(rest, '"')
+	if j < 0 {
+		t.Fatal("data-conflicts attribute unterminated")
+	}
+	return rest[:j]
+}
+
+// TestHomeEmbedsConflictData checks the advisory overlap list: every visible
+// non-terminal reservation is embedded as JSON on the form (a submittable
+// range may start on any future day, so there is no bounded window), and an
+// empty booking list embeds "[]". Notes and cancelled rows stay out.
+func TestHomeEmbedsConflictData(t *testing.T) {
+	e := newEnv(t)
+	alice := e.loginAs(t, "alice@example.com", "user")
+
+	resp, body := e.get(t, alice, "/", false)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d, want 200", resp.StatusCode)
+	}
+	if got := conflictAttr(t, body); got != "[]" {
+		t.Errorf("empty booking list: data-conflicts = %q, want []", got)
+	}
+
+	graceID := e.userIDOrMake(t, "grace@example.com")
+
+	day := func(n int) string { return time.Now().UTC().AddDate(0, 0, n).Format("2006-01-02") }
+	near := day(3)
+	e.createReservation(t, graceID, near, day(5))
+	far := day(200)
+	e.createReservation(t, graceID, far, day(201))
+	gone := e.createReservation(t, graceID, day(10), day(11))
+	if _, err := e.svc.Cancel(t.Context(), graceID, gone); err != nil {
+		t.Fatalf("Cancel: %v", err)
+	}
+
+	resp, body = e.get(t, alice, "/", false)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d, want 200", resp.StatusCode)
+	}
+	attr := conflictAttr(t, body)
+	for _, want := range []string{"Test grace@example.com", near, far, "pending"} {
+		if !strings.Contains(attr, want) {
+			t.Errorf("conflict JSON missing %q:\n%s", want, attr)
+		}
+	}
+	for _, notWant := range []string{"note ", day(10)} {
+		if strings.Contains(attr, notWant) {
+			t.Errorf("conflict JSON leaks %q:\n%s", notWant, attr)
+		}
+	}
+}
+
+// TestAdminConflictDataExcludesTerminal checks admins, whose visible list
+// includes every terminal row, still get only pending/approved rows in the
+// advisory clash list: a cancelled or rejected stay can never clash.
+func TestAdminConflictDataExcludesTerminal(t *testing.T) {
+	e := newEnv(t)
+	admin := e.loginAs(t, "fadmin@example.com", "admin")
+	adminID := e.userIDOrMake(t, "fadmin@example.com")
+	graceID := e.userIDOrMake(t, "grace@example.com")
+
+	day := func(n int) string { return time.Now().UTC().AddDate(0, 0, n).Format("2006-01-02") }
+	kept := e.createReservation(t, graceID, day(3), day(5))
+	if _, err := e.svc.Approve(t.Context(), adminID, kept, false); err != nil {
+		t.Fatalf("Approve: %v", err)
+	}
+	gone := e.createReservation(t, graceID, day(10), day(11))
+	if _, err := e.svc.Cancel(t.Context(), graceID, gone); err != nil {
+		t.Fatalf("Cancel: %v", err)
+	}
+
+	resp, body := e.get(t, admin, "/", false)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d, want 200", resp.StatusCode)
+	}
+	attr := conflictAttr(t, body)
+	if !strings.Contains(attr, day(3)) || !strings.Contains(attr, "approved") {
+		t.Errorf("conflict JSON missing the approved row:\n%s", attr)
+	}
+	if strings.Contains(attr, day(10)) || strings.Contains(attr, "cancelled") {
+		t.Errorf("conflict JSON leaks the cancelled row:\n%s", attr)
+	}
+}
+
+// TestRequestFailureFragmentCarriesConflictData checks the htmx 422 fragment
+// keeps the conflict JSON so the warning survives an in-place form swap.
+func TestRequestFailureFragmentCarriesConflictData(t *testing.T) {
+	e := newEnv(t)
+	alice := e.loginAs(t, "alice@example.com", "user")
+	graceID := e.userIDOrMake(t, "grace@example.com")
+
+	near := time.Now().UTC().AddDate(0, 0, 3).Format("2006-01-02")
+	e.createReservation(t, graceID, near, time.Now().UTC().AddDate(0, 0, 5).Format("2006-01-02"))
+
+	resp, body := e.postForm(t, alice, "/request", true, map[string]string{
+		"start": "2027-06-12", "end": "2027-06-10",
+	})
+	if resp.StatusCode != http.StatusUnprocessableEntity {
+		t.Fatalf("status = %d, want 422", resp.StatusCode)
+	}
+	attr := conflictAttr(t, body)
+	if !strings.Contains(attr, "Test grace@example.com") || !strings.Contains(attr, near) {
+		t.Errorf("422 fragment conflict JSON missing the visible reservation:\n%s", attr)
 	}
 }
 

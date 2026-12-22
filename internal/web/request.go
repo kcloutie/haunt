@@ -13,7 +13,9 @@ import (
 // full page or its htmx fragment. Today seeds the date inputs' min attribute
 // so past days cannot be picked. RulesBody/RulesVersion carry the current
 // house rules into the form so the guest reads and acknowledges the exact
-// version being submitted.
+// version being submitted. Conflicts is a JSON array of the visible
+// non-terminal reservations; the client uses it for an advisory clash warning,
+// while the authoritative rules stay server-side.
 type formFields struct {
 	Start        string
 	End          string
@@ -22,6 +24,7 @@ type formFields struct {
 	Today        string // YYYY-MM-DD; date-input min and JS past-cell floor
 	RulesBody    string
 	RulesVersion int64
+	Conflicts    string // JSON [{start,end,status,owner}]; advisory overlap list
 }
 
 // rulesAck reads the form's acknowledgment: the hidden rendered version plus

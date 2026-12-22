@@ -41,8 +41,10 @@
   // "YYYY-MM-DD" <-> epoch days (UTC math, no timezone surprises).
   function toDays(s) { return Date.parse(s + "T00:00:00Z") / DAY; }
   function toKey(d) { return new Date(d * DAY).toISOString().slice(0, 10); }
-  function pretty(s) {
-    return new Date(s + "T00:00:00").toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  function pretty(s, withYear) {
+    var opts = { month: "short", day: "numeric" };
+    if (withYear) opts.year = "numeric";
+    return new Date(s + "T00:00:00").toLocaleDateString(undefined, opts);
   }
 
   function wrap() { return document.querySelector(".cal-wrap[data-max-span]"); }
@@ -52,6 +54,10 @@
   }
 
   var dragging = false, pending = false, anchor = null, lo = null, hi = null;
+
+  // Mirrors the server-rendered fallback text in partials.html (#pick-hint);
+  // keep the two in sync.
+  var DEFAULT_HINT = "Drag across the calendar or type your dates to pick a range.";
 
   function paint() {
     var cells = document.querySelectorAll(".cal-cell[data-date]");
@@ -72,6 +78,67 @@
     paint();
     var hint = document.getElementById("pick-hint");
     if (hint) hint.hidden = true;
+    var warn = document.getElementById("conflict-warning");
+    if (warn) { warn.hidden = true; warn.textContent = ""; }
+  }
+
+  // The advisory overlap list rides on #request-form as JSON (data-conflicts)
+  // so no extra fetch is needed; it re-renders with every htmx swap, hence the
+  // raw-string cache keyed on the attribute value. Canonical YYYY-MM-DD dates
+  // compare lexicographically, matching calendar order.
+  var conflictsRaw = null, conflictsList = [];
+
+  function conflicts() {
+    var el = document.getElementById("request-form");
+    var raw = (el && el.dataset.conflicts) || "[]";
+    if (raw !== conflictsRaw) {
+      conflictsRaw = raw;
+      try { conflictsList = JSON.parse(raw); } catch (err) { conflictsList = []; }
+    }
+    return conflictsList;
+  }
+
+  function renderConflicts(s, e) {
+    var warn = document.getElementById("conflict-warning");
+    if (!warn) return;
+    var hits = conflicts().filter(function (c) { return c.start <= e && s <= c.end; });
+    if (!hits.length) {
+      warn.hidden = true;
+      warn.textContent = "";
+      return;
+    }
+    var parts = hits.map(function (c) {
+      return c.owner + " (" + c.status + ", " + pretty(c.start) +
+        (c.end !== c.start ? " \u2013 " + pretty(c.end) : "") + ")";
+    });
+    // Expose the live region before inserting text: a hidden element is absent
+    // from the accessibility tree, so assistive tech may never observe text
+    // mutated while it stays hidden.
+    warn.hidden = false;
+    warn.textContent = "Heads up: this range overlaps " + parts.join("; ") +
+      ". Overlaps are fine: an admin resolves conflicts.";
+  }
+
+  // renderSummary is the single source of truth for the live range feedback:
+  // the day-count line plus the advisory clash warning. Drag preview, keyboard
+  // picks, typed dates, and post-swap sync all route through it.
+  function renderSummary(s, e) {
+    var hint = document.getElementById("pick-hint");
+    if (!hint) return;
+    hint.hidden = false;
+    if (s && e && s <= e) {
+      var days = toDays(e) - toDays(s) + 1;
+      // The end year anchors the range in time; the start year only appears
+      // when the range crosses a year boundary.
+      var crossYear = s.slice(0, 4) !== e.slice(0, 4);
+      hint.textContent = "Selected " + pretty(s, crossYear) + " \u2013 " + pretty(e, true) +
+        " \u00b7 " + days + (days === 1 ? " day" : " days");
+      renderConflicts(s, e);
+    } else {
+      hint.textContent = DEFAULT_HINT;
+      var warn = document.getElementById("conflict-warning");
+      if (warn) { warn.hidden = true; warn.textContent = ""; }
+    }
   }
 
   function setRange(a, b) {
@@ -85,14 +152,8 @@
   }
 
   function showHint(commit) {
-    var hint = document.getElementById("pick-hint");
     if (lo === null) return;
-    var days = toDays(hi) - toDays(lo) + 1;
-    if (hint) {
-      hint.hidden = false;
-      hint.textContent = "Selected " + pretty(lo) + " \u2013 " + pretty(hi) +
-        " \u00b7 " + days + (days === 1 ? " day" : " days");
-    }
+    renderSummary(lo, hi);
     if (commit) {
       var startEl = document.getElementById("start_date");
       var endEl = document.getElementById("end_date");
@@ -100,6 +161,39 @@
       if (endEl) endEl.value = hi;
     }
   }
+
+  // syncRange mirrors the two date inputs into the calendar highlight and the
+  // summary, so typing a range gets the same live feedback as dragging. An
+  // incomplete or reversed pair keeps the neutral hint and drops the highlight.
+  function syncRange() {
+    var startEl = document.getElementById("start_date");
+    var endEl = document.getElementById("end_date");
+    if (!startEl || !endEl) return;
+    var s = startEl.value, e = endEl.value;
+    if (s && e && s <= e) {
+      lo = s; hi = e;
+    } else {
+      lo = hi = null;
+    }
+    paint();
+    renderSummary(s, e);
+  }
+
+  // Delegated so the listeners survive htmx swapping #request-form (which
+  // replaces the inputs) on validation errors.
+  document.addEventListener("input", function (e) {
+    var id = e.target && e.target.id;
+    if (id === "start_date" || id === "end_date") syncRange();
+  });
+
+  // After a swap the inputs may carry server-rendered values (a 422 keeps them
+  // for inline correction); rebuild the summary so feedback survives the swap.
+  document.body.addEventListener("htmx:afterSwap", syncRange);
+
+  // A full-page render (a non-htmx validation failure keeps server-rendered
+  // dates in the inputs) never fires afterSwap, so seed the summary and
+  // advisory once on load to keep them consistent with the form values.
+  syncRange();
 
   // Selectable cells: in-month (data-date) and not already past.
   function cellAt(e) {
