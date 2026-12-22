@@ -137,8 +137,17 @@ func TestRulesHTMLNeutralizesUnsafeMarkup(t *testing.T) {
 		{
 			name:     "multi-line html block keeps its closure as escaped text",
 			in:       "<div>\nalert(1)\n</div>",
-			contains: "&lt;/div&gt;",
+			contains: "&lt;div&gt;<br>\nalert(1)<br>\n&lt;/div&gt;",
 			excludes: []string{"<div>", "</div>"},
+		},
+		{
+			// Escaped block bodies bypass goldmark's hard-wrap renderer, so
+			// their source newlines must become <br> or the browser collapses
+			// them and multi-line blocks render flattened onto one line.
+			name:     "multi-line indented code keeps its line breaks",
+			in:       "    First indented line\n    Second indented line",
+			contains: "<p>First indented line<br>\nSecond indented line</p>",
+			excludes: []string{"<pre>", "<code>"},
 		},
 		{
 			// A CommonMark type 1 block ends on its closing tag line, which

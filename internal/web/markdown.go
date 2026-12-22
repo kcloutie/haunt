@@ -52,9 +52,10 @@ func (rulesRenderer) RegisterFuncs(reg renderer.NodeRendererFuncRegisterer) {
 // renderEscapedSource writes the node's original source HTML-escaped, so typed
 // HTML or code shows up as literal text the admin entered. Block-level nodes
 // (HTMLBlock, FencedCodeBlock, indented CodeBlock) arrive wrapped in a
-// paragraph so escaped prose keeps its shape; inline RawHTML segments stay
-// unwrapped. An HTML block's closing line lives in ClosureLine, not Lines(),
-// so it is appended separately when present.
+// paragraph whose source newlines become <br>, so escaped prose keeps the line
+// breaks its author typed; inline RawHTML segments stay unwrapped. An HTML
+// block's closing line lives in ClosureLine, not Lines(), so it is appended
+// separately when present.
 func renderEscapedSource(w util.BufWriter, source []byte, n ast.Node, entering bool) (ast.WalkStatus, error) {
 	if !entering {
 		return ast.WalkSkipChildren, nil
@@ -84,7 +85,11 @@ func renderEscapedSource(w util.BufWriter, source []byte, n ast.Node, entering b
 	if _, err := w.WriteString("<p>"); err != nil {
 		return ast.WalkSkipChildren, err
 	}
-	if _, err := w.Write(bytes.TrimRight(body.Bytes(), "\n")); err != nil {
+	// Escaped bodies bypass goldmark's hard-wrap renderer, so convert their
+	// source newlines to <br> here; without this the browser collapses them
+	// and multi-line blocks render flattened onto one line.
+	escaped := bytes.ReplaceAll(bytes.TrimRight(body.Bytes(), "\n"), []byte("\n"), []byte("<br>\n"))
+	if _, err := w.Write(escaped); err != nil {
 		return ast.WalkSkipChildren, err
 	}
 	_, err := w.WriteString("</p>\n")
