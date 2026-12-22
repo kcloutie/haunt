@@ -65,6 +65,90 @@ func TestAdminGate(t *testing.T) {
 	}
 }
 
+// TestAdminSubnav covers the admin sub-navigation: every /admin/* page renders
+// the shared section bar with exactly one active link and a Queue badge whose
+// count agrees across sections (hidden at zero), and non-admin pages never
+// render it.
+func TestAdminSubnav(t *testing.T) {
+	env := newEnv(t)
+	admin := env.loginAs(t, "subnav-admin@example.com", "admin")
+
+	// A pending request gives the Queue badge something to count.
+	env.createRequest(t, "subnav-guest@example.com", "user", "2031-09-10", "2031-09-12")
+
+	pages := []struct{ path, activeHref string }{
+		{"/admin/queue", "/admin/queue"},
+		{"/admin/reservations/new", "/admin/queue"}, // direct create belongs to Queue
+		{"/admin/users", "/admin/users"},
+		{"/admin/rules", "/admin/rules"},
+		{"/admin/audit", "/admin/audit"},
+		{"/admin/email", "/admin/email"},
+	}
+	for _, p := range pages {
+		resp, body := env.get(t, admin, p.path, false)
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("GET %s: got %d, want 200", p.path, resp.StatusCode)
+		}
+		block := subnavBlock(t, body)
+		if !strings.Contains(block, `href="`+p.activeHref+`" class="on"`) {
+			t.Fatalf("GET %s: active sub-nav section should be %s, block: %s", p.path, p.activeHref, block)
+		}
+		if n := strings.Count(block, `class="on"`); n != 1 {
+			t.Fatalf("GET %s: active sub-nav links = %d, want exactly 1", p.path, n)
+		}
+		if !strings.Contains(block, `class="subnav-badge">1<`) {
+			t.Fatalf("GET %s: Queue pending badge should show 1, block: %s", p.path, block)
+		}
+	}
+
+	// With nothing pending the badge is hidden on every section.
+	bare := newEnv(t)
+	bareAdmin := bare.loginAs(t, "subnav-bare@example.com", "admin")
+	for _, path := range []string{"/admin/queue", "/admin/users"} {
+		resp, body := bare.get(t, bareAdmin, path, false)
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("GET %s: got %d, want 200", path, resp.StatusCode)
+		}
+		if strings.Contains(body, `class="subnav-badge"`) {
+			t.Fatalf("GET %s: badge should be hidden with zero pending", path)
+		}
+	}
+
+	// Guest-facing pages never render the admin sub-nav, even for admins.
+	resp, body := env.get(t, admin, "/", false)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("GET /: got %d, want 200", resp.StatusCode)
+	}
+	if strings.Contains(body, `<nav class="subnav"`) {
+		t.Fatal("home page renders the admin sub-nav")
+	}
+
+	// Blocked non-admins never see it either.
+	c := env.loginAs(t, "subnav-user@example.com", "user")
+	resp, body = env.get(t, c, "/admin/queue", false)
+	if resp.StatusCode != http.StatusForbidden {
+		t.Fatalf("non-admin /admin/queue: got %d, want 403", resp.StatusCode)
+	}
+	if strings.Contains(body, `<nav class="subnav"`) {
+		t.Fatal("403 page renders the admin sub-nav")
+	}
+}
+
+// subnavBlock returns the <nav class="subnav"> element from a rendered page,
+// failing the test when absent.
+func subnavBlock(t *testing.T, body string) string {
+	t.Helper()
+	start := strings.Index(body, `<nav class="subnav"`)
+	if start < 0 {
+		t.Fatalf("admin sub-nav missing from page")
+	}
+	end := strings.Index(body[start:], "</nav>")
+	if end < 0 {
+		t.Fatalf("admin sub-nav is not closed")
+	}
+	return body[start : start+end]
+}
+
 func TestAdminQueueApproveReject(t *testing.T) {
 	env := newEnv(t)
 	admin := env.loginAs(t, "qadmin@example.com", "admin")
@@ -155,11 +239,14 @@ func TestAdminDirectCreate(t *testing.T) {
 	}
 
 	// Overlapping an approved row stops at the confirm notice; force=1 lands it.
-	resp, _ = env.postForm(t, admin, "/admin/reservations/new", false, map[string]string{
+	resp, body := env.postForm(t, admin, "/admin/reservations/new", false, map[string]string{
 		"start": "2020-06-02", "end": "2020-06-04",
 	})
 	if resp.StatusCode != http.StatusConflict {
 		t.Fatalf("overlapping direct create: got %d, want 409", resp.StatusCode)
+	}
+	if !strings.Contains(body, `<nav class="subnav"`) {
+		t.Fatal("409 confirm re-render drops the admin sub-nav")
 	}
 	resp, _ = env.postForm(t, admin, "/admin/reservations/new", false, map[string]string{
 		"start": "2020-06-02", "end": "2020-06-04", "force": "1",
@@ -169,11 +256,14 @@ func TestAdminDirectCreate(t *testing.T) {
 	}
 
 	// Invalid dates are rejected without creating anything.
-	resp, body := env.postForm(t, admin, "/admin/reservations/new", false, map[string]string{
+	resp, body = env.postForm(t, admin, "/admin/reservations/new", false, map[string]string{
 		"start": "not-a-date", "end": "2031-01-01",
 	})
 	if resp.StatusCode != http.StatusUnprocessableEntity {
 		t.Fatalf("bad dates: got %d, want 422 (body %s)", resp.StatusCode, body)
+	}
+	if !strings.Contains(body, `<nav class="subnav"`) {
+		t.Fatal("422 error re-render drops the admin sub-nav")
 	}
 }
 

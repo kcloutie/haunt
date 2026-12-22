@@ -16,6 +16,7 @@ type mineView struct {
 	User         *store.User
 	CSRF         string
 	Active       string // nav tab key ("mine")
+	Section      string // admin sub-nav section key; empty outside admin sections
 	PendingCount int    // number of pending items for the nav badge
 	Rows         []resRow
 	Flash        string // short banner text; empty when nothing to report

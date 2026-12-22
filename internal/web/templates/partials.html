@@ -39,3 +39,18 @@
 <p class="hint">Whole days, inclusive. Up to 30 days per request. Overlapping requests are allowed; an admin resolves conflicts.</p>
 </div>
 {{end}}
+
+{{/* Admin sub-navigation: one shared bar for every /admin/* page. The view's
+    Section key ("queue", "users", "rules", "audit", "email") marks the active
+    link with the same class="on" pattern as the top nav; direct create belongs
+    to Queue. PendingCount drives the Queue badge so it stays visible on every
+    section. */}}
+{{define "admin_subnav"}}
+<nav class="subnav" aria-label="Admin sections">
+  <a href="/admin/queue"{{if eq .Section "queue"}} class="on"{{end}}>Queue{{if .PendingCount}} <span class="subnav-badge">{{.PendingCount}}</span>{{end}}</a>
+  <a href="/admin/users"{{if eq .Section "users"}} class="on"{{end}}>Users</a>
+  <a href="/admin/rules"{{if eq .Section "rules"}} class="on"{{end}}>House rules</a>
+  <a href="/admin/audit"{{if eq .Section "audit"}} class="on"{{end}}>Audit</a>
+  <a href="/admin/email"{{if eq .Section "email"}} class="on"{{end}}>Email</a>
+</nav>
+{{end}}

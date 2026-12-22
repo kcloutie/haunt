@@ -80,6 +80,7 @@ type homeView struct {
 	User         *store.User
 	CSRF         string
 	Active       string // nav tab key ("calendar")
+	Section      string // admin sub-nav section key; empty outside admin sections
 	Months       []monthView
 	Flash        string // short banner text; empty when nothing to report
 	FlashClass   string // "success" or "error"
