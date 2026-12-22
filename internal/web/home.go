@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"time"
@@ -153,6 +154,7 @@ func (h *Handler) buildHomeView(r *http.Request) (homeView, bool) {
 			Today:        today,
 			RulesBody:    rules.Body,
 			RulesVersion: rules.Version,
+			Conflicts:    conflictJSON(visible, names),
 		},
 	}
 	view.PrevMonth = first.AddDate(0, -1, 0).Format("2006-01")
@@ -252,6 +254,43 @@ func toRows(res []store.Reservation, viewerID int64, today string, names map[int
 		})
 	}
 	return rows
+}
+
+// conflictInfo is one entry of the advisory overlap list embedded on the
+// request form (see formFields.Conflicts).
+type conflictInfo struct {
+	Start  string `json:"start"`
+	End    string `json:"end"`
+	Status string `json:"status"`
+	Owner  string `json:"owner"`
+}
+
+// conflictJSON marshals every visible non-terminal reservation as the advisory
+// clash list for the request form. A submittable range may start on any future
+// day, so no bounded window covers every selectable range; the full non-terminal
+// set is embedded instead (the page already lists these same rows). Terminal
+// rows are skipped: a cancelled or rejected stay can never clash with a new
+// request, and admins see terminal rows in their visible list. Notes are never
+// included; owner names already appear on the calendar. The result is always
+// valid JSON ("[]" when nothing is booked).
+func conflictJSON(visible []store.Reservation, names map[int64]string) string {
+	out := make([]conflictInfo, 0, len(visible))
+	for _, rv := range visible {
+		if rv.Status.IsTerminal() {
+			continue
+		}
+		out = append(out, conflictInfo{
+			Start:  rv.Range.Start,
+			End:    rv.Range.End,
+			Status: string(rv.Status),
+			Owner:  names[rv.OwnerID],
+		})
+	}
+	b, err := json.Marshal(out)
+	if err != nil {
+		return "[]"
+	}
+	return string(b)
 }
 
 // ownerNames resolves distinct reservation owners for display. A failed

@@ -79,9 +79,15 @@ expect_code "GET /api/v1/me" 200 "$CODE"
 grep -q 'smoke@example.com' "$WORK/me.json" || fail "me.json missing email"
 
 step "API: create reservation"
+# The API requires acknowledging the current house-rules version on create.
+CODE=$(curl -sS -b "$JAR" -o "$WORK/rules.json" -w '%{http_code}' \
+	-H "X-CSRF-Token: $CSRF" "$BASE/api/v1/rules")
+expect_code "GET /api/v1/rules" 200 "$CODE"
+RULES_V=$(sed -n 's/.*"version":\([0-9]*\).*/\1/p' "$WORK/rules.json" | head -1)
+[[ -n "$RULES_V" ]] || fail "no version in rules.json: $(cat "$WORK/rules.json")"
 CODE=$(curl -sS -b "$JAR" -o "$WORK/create.json" -w '%{http_code}' \
 	-H "Content-Type: application/json" -H "X-CSRF-Token: $CSRF" \
-	-d '{"start_date":"2030-06-01","end_date":"2030-06-03","note":"smoke"}' \
+	-d "{\"start_date\":\"2030-06-01\",\"end_date\":\"2030-06-03\",\"note\":\"smoke\",\"rules_version\":$RULES_V}" \
 	"$BASE/api/v1/reservations")
 expect_code "POST /api/v1/reservations" 201 "$CODE"
 ID=$(sed -n 's/.*"id":\([0-9]*\).*/\1/p' "$WORK/create.json" | head -1)
