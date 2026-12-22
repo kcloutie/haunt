@@ -41,8 +41,10 @@
   // "YYYY-MM-DD" <-> epoch days (UTC math, no timezone surprises).
   function toDays(s) { return Date.parse(s + "T00:00:00Z") / DAY; }
   function toKey(d) { return new Date(d * DAY).toISOString().slice(0, 10); }
-  function pretty(s) {
-    return new Date(s + "T00:00:00").toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  function pretty(s, withYear) {
+    var opts = { month: "short", day: "numeric" };
+    if (withYear) opts.year = "numeric";
+    return new Date(s + "T00:00:00").toLocaleDateString(undefined, opts);
   }
 
   function wrap() { return document.querySelector(".cal-wrap[data-max-span]"); }
@@ -123,7 +125,10 @@
     hint.hidden = false;
     if (s && e && s <= e) {
       var days = toDays(e) - toDays(s) + 1;
-      hint.textContent = "Selected " + pretty(s) + " \u2013 " + pretty(e) +
+      // The end year anchors the range in time; the start year only appears
+      // when the range crosses a year boundary.
+      var crossYear = s.slice(0, 4) !== e.slice(0, 4);
+      hint.textContent = "Selected " + pretty(s, crossYear) + " \u2013 " + pretty(e, true) +
         " \u00b7 " + days + (days === 1 ? " day" : " days");
       renderConflicts(s, e);
     } else {

@@ -30,8 +30,8 @@
     <label>Start<input type="date" id="start_date" name="start" value="{{.Start}}" min="{{.Today}}" required></label>
     <label>End<input type="date" id="end_date" name="end" value="{{.End}}" min="{{.Today}}" required></label>
   </div>
-  <p class="pick-hint" id="pick-hint">Drag across the calendar or type your dates to pick a range.</p>
-  <p class="conflict-warning" id="conflict-warning" hidden></p>
+  <p class="pick-hint" id="pick-hint" role="status">Drag across the calendar or type your dates to pick a range.</p>
+  <p class="conflict-warning" id="conflict-warning" role="status" hidden></p>
   <label>Note (optional)<textarea name="note" rows="5" maxlength="500">{{.Note}}</textarea></label>
   <label class="rules-accept"><input type="checkbox" name="accept" required> I have read and accept the house rules.</label>
   <button type="submit">Submit request</button>
