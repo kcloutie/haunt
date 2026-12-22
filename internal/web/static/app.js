@@ -111,9 +111,12 @@
       return c.owner + " (" + c.status + ", " + pretty(c.start) +
         (c.end !== c.start ? " \u2013 " + pretty(c.end) : "") + ")";
     });
+    // Expose the live region before inserting text: a hidden element is absent
+    // from the accessibility tree, so assistive tech may never observe text
+    // mutated while it stays hidden.
+    warn.hidden = false;
     warn.textContent = "Heads up: this range overlaps " + parts.join("; ") +
       ". Overlaps are fine: an admin resolves conflicts.";
-    warn.hidden = false;
   }
 
   // renderSummary is the single source of truth for the live range feedback:
@@ -186,6 +189,11 @@
   // After a swap the inputs may carry server-rendered values (a 422 keeps them
   // for inline correction); rebuild the summary so feedback survives the swap.
   document.body.addEventListener("htmx:afterSwap", syncRange);
+
+  // A full-page render (a non-htmx validation failure keeps server-rendered
+  // dates in the inputs) never fires afterSwap, so seed the summary and
+  // advisory once on load to keep them consistent with the form values.
+  syncRange();
 
   // Selectable cells: in-month (data-date) and not already past.
   function cellAt(e) {
