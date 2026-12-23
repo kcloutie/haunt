@@ -152,7 +152,9 @@ func (h *Handler) set(page string) *template.Template {
 	return h.pages[page]
 }
 
-// renderPage executes the full layout.
+// renderPage executes the full layout. Every view struct passed here must
+// carry the layout's shared fields (Active, Section, PendingCount); a missing
+// field errors mid-render after headers are sent.
 func (h *Handler) renderPage(w http.ResponseWriter, page string, status int, data any) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)

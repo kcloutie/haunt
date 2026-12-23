@@ -19,6 +19,7 @@ type loginView struct {
 	User         *store.User // set by OptionalAuth when already signed in
 	CSRF         string
 	Active       string // nav tab key; empty on the login page
+	Section      string // admin sub-nav section key; always empty here
 	PendingCount int    // nav badge field parity; always 0 here (no signed-in admin)
 	Providers    []providerView
 	Dev          bool

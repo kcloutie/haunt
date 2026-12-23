@@ -109,6 +109,7 @@ type queueView struct {
 	User         *store.User
 	CSRF         string
 	Active       string // nav tab key ("admin")
+	Section      string // admin sub-nav section key ("queue")
 	PendingCount int    // number of pending items for the nav badge
 	Rows         []queueRow
 	ConflictID   int64 // non-zero while the force-approve dialog is open
@@ -159,6 +160,7 @@ func (h *Handler) Queue(w http.ResponseWriter, r *http.Request) {
 		User:         auth.UserFrom(r.Context()),
 		CSRF:         h.csrf(r),
 		Active:       "admin",
+		Section:      "queue",
 		PendingCount: len(rows),
 		Rows:         rows,
 		Flash:        adminFlashText(r),
@@ -233,6 +235,7 @@ func (h *Handler) renderQueueConflict(w http.ResponseWriter, r *http.Request, id
 		User:         auth.UserFrom(r.Context()),
 		CSRF:         h.csrf(r),
 		Active:       "admin",
+		Section:      "queue",
 		PendingCount: len(queue),
 		Rows:         queue,
 		ConflictID:   id,
@@ -248,6 +251,7 @@ type directNewView struct {
 	User         *store.User
 	CSRF         string
 	Active       string // nav tab key ("admin")
+	Section      string // admin sub-nav section key ("queue")
 	PendingCount int    // number of pending items for the nav badge
 	Start        string
 	End          string
@@ -259,7 +263,7 @@ type directNewView struct {
 // DirectNew serves GET /admin/reservations/new: the direct-create form.
 func (h *Handler) DirectNew(w http.ResponseWriter, r *http.Request) {
 	h.renderPage(w, "admin_direct_new", http.StatusOK, directNewView{
-		User: auth.UserFrom(r.Context()), CSRF: h.csrf(r), Active: "admin",
+		User: auth.UserFrom(r.Context()), CSRF: h.csrf(r), Active: "admin", Section: "queue",
 		PendingCount: h.pendingBadge(r),
 	})
 }
@@ -269,7 +273,7 @@ func (h *Handler) DirectNew(w http.ResponseWriter, r *http.Request) {
 // dates answer 409 with a confirm notice; resubmitting with force=1 records
 // the forced approval. No email is sent for direct creates.
 func (h *Handler) DirectCreate(w http.ResponseWriter, r *http.Request) {
-	view := directNewView{User: auth.UserFrom(r.Context()), CSRF: h.csrf(r), Active: "admin",
+	view := directNewView{User: auth.UserFrom(r.Context()), CSRF: h.csrf(r), Active: "admin", Section: "queue",
 		PendingCount: h.pendingBadge(r)}
 	view.Start, view.End, view.Note = r.FormValue("start"), r.FormValue("end"), r.FormValue("note")
 	admin := auth.UserFrom(r.Context())
@@ -301,6 +305,7 @@ type usersView struct {
 	User         *store.User
 	CSRF         string
 	Active       string // nav tab key ("admin")
+	Section      string // admin sub-nav section key ("users")
 	PendingCount int    // number of pending items for the nav badge
 	Rows         []adminUserRow
 	Flash        string
@@ -328,6 +333,7 @@ func (h *Handler) Users(w http.ResponseWriter, r *http.Request) {
 		User:         me,
 		CSRF:         h.csrf(r),
 		Active:       "admin",
+		Section:      "users",
 		PendingCount: h.pendingBadge(r),
 		Rows:         rows,
 		Flash:        adminFlashText(r),
@@ -379,6 +385,7 @@ type auditView struct {
 	User         *store.User
 	CSRF         string
 	Active       string // nav tab key ("admin")
+	Section      string // admin sub-nav section key ("audit")
 	PendingCount int    // number of pending items for the nav badge
 	Rows         []store.AuditEntry
 	Page         int // 1-based for pager labels
@@ -414,6 +421,7 @@ func (h *Handler) Audit(w http.ResponseWriter, r *http.Request) {
 		User:         auth.UserFrom(r.Context()),
 		CSRF:         h.csrf(r),
 		Active:       "admin",
+		Section:      "audit",
 		PendingCount: h.pendingBadge(r),
 		Rows:         entries,
 		Page:         page,
@@ -428,7 +436,9 @@ type emailView struct {
 	User   *store.User
 	CSRF   string
 	Active string // nav tab key ("admin")
-	// PendingCount is the reservation queue badge; Pending below is outbox rows.
+	// Section is the admin sub-nav section key ("email"). PendingCount is the
+	// reservation queue badge; Pending below is outbox rows.
+	Section      string
 	PendingCount int
 	Counts       map[string]int
 	Pending      []store.OutboxRow
@@ -479,6 +489,7 @@ func (h *Handler) EmailStatus(w http.ResponseWriter, r *http.Request) {
 		User:         auth.UserFrom(r.Context()),
 		CSRF:         h.csrf(r),
 		Active:       "admin",
+		Section:      "email",
 		PendingCount: h.pendingBadge(r),
 		Counts:       counts,
 		Pending:      pending,

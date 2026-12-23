@@ -15,6 +15,7 @@ type rulesView struct {
 	User         *store.User
 	CSRF         string
 	Active       string // nav tab key ("" keeps no tab lit)
+	Section      string // admin sub-nav section key; empty outside admin sections
 	PendingCount int
 	Body         string
 	Version      int64
@@ -45,6 +46,7 @@ type adminRulesView struct {
 	User         *store.User
 	CSRF         string
 	Active       string // nav tab key ("admin")
+	Section      string // admin sub-nav section key ("rules")
 	PendingCount int
 	Body         string
 	Version      int64
@@ -93,6 +95,7 @@ func (h *Handler) adminRulesView(r *http.Request, rules *store.Rules, errMsg str
 		User:         auth.UserFrom(r.Context()),
 		CSRF:         h.csrf(r),
 		Active:       "admin",
+		Section:      "rules",
 		PendingCount: h.pendingBadge(r),
 		Body:         rules.Body,
 		Version:      rules.Version,

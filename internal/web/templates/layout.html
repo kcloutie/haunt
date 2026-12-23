@@ -25,6 +25,8 @@
   </form>
   {{end}}
 </header>
+{{/* Admin pages carry a Section key; render the shared section bar under the top nav. The role check mirrors the top nav so a stray Section value on a non-admin view cannot leak admin links. */}}
+{{if and .User (eq .User.Role "admin") .Section}}{{template "admin_subnav" .}}{{end}}
 <main>
 {{template "content" .}}
 </main>
