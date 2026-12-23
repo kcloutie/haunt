@@ -2,7 +2,7 @@
 
 {{define "content"}}
 <h1>Users</h1>
-<p class="hint">Changing a role or disabling an account takes effect immediately; disabling also signs the user out everywhere.</p>
+<p class="hint">Changing a role or disabling an account takes effect immediately; disabling also signs the user out everywhere. A name override replaces whatever the user set for themselves.</p>
 {{if .Flash}}<p class="alert {{.FlashClass}}" role="alert">{{.Flash}}</p>{{end}}
 
 <div class="table-wrap">
@@ -15,6 +15,13 @@
   <td><span class="badge {{if eq .U.Role "admin"}}approved{{else}}pending{{end}}">{{.U.Role}}</span></td>
   <td>{{if .U.Disabled}}<span class="badge rejected">disabled</span>{{else}}active{{end}}</td>
   <td class="actions">
+    <form method="post" action="/admin/users/{{.U.ID}}">
+      <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+      <input type="hidden" name="action" value="set-name">
+      {{/* maxlength mirrors domain.MaxNameLen; the service re-validates. */}}
+      <input type="text" name="name" value="{{.U.Name}}" maxlength="80" required placeholder="display name" aria-label="Display name">
+      <button type="submit">Set name</button>
+    </form>
     {{if .Managed}}
       <span class="hint">role managed by config</span>
     {{else}}

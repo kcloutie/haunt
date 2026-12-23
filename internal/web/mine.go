@@ -23,11 +23,16 @@ type mineView struct {
 	FlashClass   string // "success" or "error"
 }
 
+// nameUpdatedMsg is the success banner after a display-name change, shown
+// both by the profile form's flash key and the admin override.
+const nameUpdatedMsg = "Display name updated."
+
 // flashMessages maps ?msg= keys to banner text. Only these fixed strings are
 // ever rendered, so the query parameter cannot inject content.
 var flashMessages = map[string][2]string{
 	"cancelled": {"Reservation cancelled.", "success"},
 	"deleted":   {"Reservation deleted.", "success"},
+	"renamed":   {nameUpdatedMsg, "success"},
 }
 
 // Mine serves GET /mine: the viewer's own reservations with per-row actions.

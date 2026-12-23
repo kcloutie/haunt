@@ -46,20 +46,17 @@ func adminFlashText(r *http.Request) string {
 	return text
 }
 
-// userNames maps every user id to a display name (email fallback) for admin
-// tables.
+// userNames maps every user id to a display label (see displayLabel) for the
+// admin and decision tables.
 func (h *Handler) userNames(ctx context.Context) (map[int64]string, error) {
 	users, err := h.deps.Store.ListUsers(ctx)
 	if err != nil {
 		return nil, err
 	}
+	colliding := h.collidingNames(ctx)
 	names := make(map[int64]string, len(users))
 	for _, u := range users {
-		name := u.Name
-		if name == "" {
-			name = u.Email
-		}
-		names[u.ID] = name
+		names[u.ID] = displayLabel(u, colliding)
 	}
 	return names, nil
 }
@@ -357,6 +354,12 @@ func (h *Handler) UserAction(w http.ResponseWriter, r *http.Request) {
 	admin := auth.UserFrom(r.Context())
 
 	switch action := r.FormValue("action"); action {
+	case "set-name":
+		if _, err := h.deps.Reservations.SetName(r.Context(), admin.ID, id, r.FormValue("name")); err != nil {
+			h.adminFlash(w, r, "/admin/users", "error", serviceMessage(err))
+			return
+		}
+		h.adminFlash(w, r, "/admin/users", "success", nameUpdatedMsg)
 	case "set-role":
 		if _, err := h.deps.Reservations.SetRole(r.Context(), admin.ID, id, r.FormValue("role")); err != nil {
 			h.adminFlash(w, r, "/admin/users", "error", serviceMessage(err))

@@ -294,23 +294,22 @@ func conflictJSON(visible []store.Reservation, names map[int64]string) string {
 	return string(b)
 }
 
-// ownerNames resolves distinct reservation owners for display. A failed
-// lookup degrades to "user #id" rather than failing the whole page.
+// ownerNames resolves distinct reservation owners to display labels (see
+// displayLabel). A failed lookup degrades to "user #id" rather than failing
+// the whole page.
 func (h *Handler) ownerNames(ctx context.Context, res []store.Reservation) map[int64]string {
+	colliding := h.collidingNames(ctx)
 	names := make(map[int64]string)
 	for _, rv := range res {
 		if _, done := names[rv.OwnerID]; done {
 			continue
 		}
 		u, err := h.deps.Store.GetUser(ctx, rv.OwnerID)
-		switch {
-		case err != nil:
+		if err != nil {
 			names[rv.OwnerID] = fmt.Sprintf("user #%d", rv.OwnerID)
-		case u.Name != "":
-			names[rv.OwnerID] = u.Name
-		default:
-			names[rv.OwnerID] = u.Email
+			continue
 		}
+		names[rv.OwnerID] = displayLabel(*u, colliding)
 	}
 	return names
 }
