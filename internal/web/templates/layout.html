@@ -31,5 +31,10 @@
 <main>
 {{template "content" .}}
 </main>
+{{/* Legal footer on every page: providers check the site itself for a reachable privacy policy and terms. */}}
+<footer class="legal-footer">
+  <a href="/privacy">Privacy</a>
+  <a href="/terms">Terms</a>
+</footer>
 </body>
 </html>{{end}}
