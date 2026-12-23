@@ -23,7 +23,7 @@ import (
 //go:embed templates/*.html
 var templateFS embed.FS
 
-//go:embed static/htmx.min.js static/app.css static/app.js
+//go:embed static/htmx.min.js static/app.css static/app.js static/favicon.png
 var staticFS embed.FS
 
 // pageNames are the full-page templates; each parses together with layout
