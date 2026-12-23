@@ -94,12 +94,14 @@ application per provider and set the redirect URI to
 - GitHub: Settings, Developer settings, OAuth Apps. Callback URL as above. The
   app needs the `user:email` read scope; users whose GitHub address is private
   must have a public primary email.
-- Facebook: Meta for Developers, create an app (type "Business"), add the
-  "Facebook Login" product. Scopes: `email public_profile`. Set the Valid OAuth
-  Redirect URIs to the callback URL above. While the app is in Development mode,
-  only admins, developers, and testers listed on the app can log in; submit for
-  App Review to make `email` available to the public. Accounts without a
-  verified email are rejected at login.
+- Facebook: Meta for Developers (developers.facebook.com/apps/creation), select
+  the "Authenticate and request data from users with Facebook Login" use case,
+  then under Use cases → Customize add the `email` permission (`public_profile`
+  is required and added automatically). Set Valid OAuth Redirect URIs to the
+  callback URL above. While the app is in Development mode, only admins,
+  developers, and testers listed on the app can log in; going live needs a
+  verified Meta Business Account, App Review approval for `email`, and a
+  published app. Accounts without a verified email are rejected at login.
 
 Only providers with both client id and secret set are mounted; the rest stay
 hidden on the login page.

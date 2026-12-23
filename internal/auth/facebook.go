@@ -18,8 +18,10 @@ import (
 	"golang.org/x/oauth2"
 )
 
-// facebookAPIVersion pins the Graph API version used for login.
-const facebookAPIVersion = "v21.0"
+// facebookAPIVersion pins the Graph API version used for login. v27.0 is the
+// latest release (November 2026); Meta removes versions roughly two years
+// after release, so this pin must be raised before its retirement date.
+const facebookAPIVersion = "v27.0"
 
 // facebookProvider is a Facebook login backend. Unlike GitHub, Facebook
 // answers the token endpoint with a url-encoded or JSON success body and
