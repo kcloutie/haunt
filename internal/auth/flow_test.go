@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/kcloutier/haunt/internal/auth"
+	"github.com/kcloutier/haunt/internal/domain"
 	"github.com/kcloutier/haunt/internal/store"
 )
 
@@ -181,6 +182,68 @@ func TestFlowSecondLoginReusesUser(t *testing.T) {
 	}
 	if len(users) != 1 {
 		t.Errorf("users after two logins = %d, want 1", len(users))
+	}
+}
+
+// TestFlowLoginPreservesEditedName: a re-login must not overwrite a display
+// name edited on the profile page or by an admin. The provider name is used
+// only when the account is first created.
+func TestFlowLoginPreservesEditedName(t *testing.T) {
+	claims := &auth.Claims{Provider: "google", Subject: "g-9", Email: "edit@example.com", Name: "Initial Provider Name"}
+	f, s, _ := newFlow(t, nil, stubProvider{"google", claims, nil})
+
+	runLogin(t, f, "google")
+	u, err := s.GetUserByEmail(t.Context(), "edit@example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if u.Name != "Initial Provider Name" {
+		t.Fatalf("Name = %q, want the provider name at signup", u.Name)
+	}
+
+	if err := s.SetUserName(t.Context(), u.ID, "Chosen Name"); err != nil {
+		t.Fatal(err)
+	}
+
+	claims.Name = "Provider Renamed"
+	if rec := runLogin(t, f, "google"); sessionCookie(rec) == nil {
+		t.Fatal("second login issued no session")
+	}
+	u, err = s.GetUser(t.Context(), u.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if u.Name != "Chosen Name" {
+		t.Errorf("Name after re-login = %q, want Chosen Name", u.Name)
+	}
+}
+
+// TestFlowSignupNormalizesProviderName: a provider name is normalized at
+// first signup (trimmed; over-cap dropped so the email fallback renders),
+// matching the rules the profile edit enforces.
+func TestFlowSignupNormalizesProviderName(t *testing.T) {
+	long := strings.Repeat("é", domain.MaxNameLen+1)
+	f, s, _ := newFlow(t, nil,
+		stubProvider{"google", &auth.Claims{Provider: "google", Subject: "g-10", Email: "pad@example.com", Name: "  Padded  "}, nil},
+		stubProvider{"github", &auth.Claims{Provider: "github", Subject: "gh-10", Email: "long@example.com", Name: long}, nil},
+	)
+
+	runLogin(t, f, "google")
+	u, err := s.GetUserByEmail(t.Context(), "pad@example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if u.Name != "Padded" {
+		t.Errorf("signup name = %q, want trimmed Padded", u.Name)
+	}
+
+	runLogin(t, f, "github")
+	u, err = s.GetUserByEmail(t.Context(), "long@example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if u.Name != "" {
+		t.Errorf("over-cap signup name = %q, want dropped to empty", u.Name)
 	}
 }
 

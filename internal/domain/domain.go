@@ -6,11 +6,21 @@ package domain
 import (
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 )
 
 // MaxRangeDays caps a single reservation request (build plan, Product Rule 1).
 const MaxRangeDays = 30
+
+// MaxNameLen caps a user's display name in characters (runes). Every write
+// path enforces it: profile edit, admin override, and OAuth signup.
+const MaxNameLen = 80
+
+// FoldName is the single case- and space-insensitive identity of a display
+// name. Collision detection and label lookup must both use it, so folding
+// happens in Go rather than SQL (SQLite's LOWER/TRIM are ASCII-only).
+func FoldName(name string) string { return strings.ToLower(strings.TrimSpace(name)) }
 
 // dateLayout is the canonical whole-day format stored in SQLite.
 const dateLayout = "2006-01-02"

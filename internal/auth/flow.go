@@ -12,7 +12,9 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"unicode/utf8"
 
+	"github.com/kcloutier/haunt/internal/domain"
 	"github.com/kcloutier/haunt/internal/store"
 )
 
@@ -189,13 +191,16 @@ var errAccountDisabled = errors.New("account disabled")
 
 // resolveUser maps verified claims to a user: identity match, then email
 // match (links the new identity), then fresh signup. Config admins are
-// promoted on sight; roles are never revoked here.
+// promoted on sight; roles are never revoked here. A provider name is used
+// only at signup and normalized to the display-name rules (trimmed, over-cap
+// dropped in favor of the email fallback); a later login never overwrites an
+// edited name.
 func (f *Flow) resolveUser(ctx context.Context, c *Claims) (*store.User, error) {
 	user, err := f.store.GetUserByProviderSubject(ctx, c.Provider, c.Subject)
 	if errors.Is(err, store.ErrNotFound) {
 		user, err = f.store.GetUserByEmail(ctx, c.Email)
 		if errors.Is(err, store.ErrNotFound) {
-			user, err = f.store.CreateUser(ctx, c.Email, c.Name, c.Picture, "user")
+			user, err = f.store.CreateUser(ctx, c.Email, signupName(c.Name), c.Picture, "user")
 		}
 		if err != nil {
 			return nil, fmt.Errorf("resolve user: %w", err)
@@ -217,6 +222,17 @@ func (f *Flow) resolveUser(ctx context.Context, c *Claims) (*store.User, error) 
 		user.Role = "admin"
 	}
 	return user, nil
+}
+
+// signupName normalizes a provider-supplied display name for first signup:
+// trimmed, and dropped when over domain.MaxNameLen so an oversized provider
+// name renders as the email fallback instead of breaking shared views.
+func signupName(name string) string {
+	name = strings.TrimSpace(name)
+	if utf8.RuneCountInString(name) > domain.MaxNameLen {
+		return ""
+	}
+	return name
 }
 
 func (f *Flow) provider(name string) Provider { return f.providers[name] }

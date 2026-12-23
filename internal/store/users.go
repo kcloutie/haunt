@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/kcloutier/haunt/internal/domain"
 )
 
 // User is a row in the users table. Email is stored lowercase; inputs are
@@ -84,6 +86,50 @@ func (s *Store) SetUserRole(ctx context.Context, id int64, role string) error {
 	return s.execOne(ctx, "set role", "UPDATE users SET role = ? WHERE id = ?", role, id)
 }
 
+// SetUserName replaces a user's display name. Validation and auditing live
+// in the service layer; the stored value is written verbatim. Returns
+// ErrNotFound when no user has the id.
+func (s *Store) SetUserName(ctx context.Context, id int64, name string) error {
+	return s.execOne(ctx, "set user name", "UPDATE users SET name = ? WHERE id = ?", name, id)
+}
+
+// CollidingNames returns the folded display names (see domain.FoldName)
+// shared by two or more users. Unnamed (blank) users are excluded because
+// they render as their unique email and never need disambiguation. The web
+// layer uses the set at render time to label duplicates with their email;
+// names are not denormalized into reservations. Folding happens in Go, not
+// SQL: SQLite's LOWER/TRIM only fold ASCII, which would miss Unicode case
+// variants that domain.FoldName catches.
+func (s *Store) CollidingNames(ctx context.Context) (map[string]bool, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT name FROM users`)
+	if err != nil {
+		return nil, fmt.Errorf("colliding names: %w", err)
+	}
+	defer rows.Close()
+
+	counts := make(map[string]int)
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return nil, fmt.Errorf("colliding names scan: %w", err)
+		}
+		if folded := domain.FoldName(name); folded != "" {
+			counts[folded]++
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("colliding names: %w", err)
+	}
+
+	out := make(map[string]bool)
+	for folded, n := range counts {
+		if n > 1 {
+			out[folded] = true
+		}
+	}
+	return out, nil
+}
+
 // SetUserDisabled flips the disabled flag. Session revocation on disable is
 // a service-layer transaction concern (build plan, Product Rule 5).
 func (s *Store) SetUserDisabled(ctx context.Context, id int64, disabled bool) error {
@@ -142,6 +188,18 @@ func (tx *Tx) SetUserRole(ctx context.Context, id int64, role string) error {
 // SetUserDisabled flips the disabled flag inside a transaction.
 func (tx *Tx) SetUserDisabled(ctx context.Context, id int64, disabled bool) error {
 	return setUserDisabled(ctx, tx.tx, id, disabled)
+}
+
+// SetUserName replaces a user's display name inside a transaction.
+func (tx *Tx) SetUserName(ctx context.Context, id int64, name string) error {
+	res, err := tx.tx.ExecContext(ctx, "UPDATE users SET name = ? WHERE id = ?", name, id)
+	if err != nil {
+		return fmt.Errorf("set user name: %w", err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	return nil
 }
 
 // CountAdmins counts active admins inside a transaction.

@@ -17,6 +17,7 @@
   <nav>
     <a href="/"{{if eq .Active "calendar"}} class="on"{{end}}>Calendar</a>
     <a href="/mine"{{if eq .Active "mine"}} class="on"{{end}}>My reservations</a>
+    <a href="/profile"{{if eq .Active "profile"}} class="on"{{end}}>Profile</a>
     {{if eq .User.Role "admin"}}<a href="/admin/queue"{{if eq .Active "admin"}} class="on"{{end}}>Admin{{if .PendingCount}} <span class="nav-badge">{{.PendingCount}}</span>{{end}}</a>{{end}}
   </nav>
   <form method="post" action="/logout" class="logout">
