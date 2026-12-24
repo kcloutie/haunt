@@ -103,6 +103,10 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /privacy", h.Privacy)
 	mux.HandleFunc("GET /terms", h.Terms)
 	mux.Handle("GET /static/", h.static())
+	// Clients that ignore <link rel="icon"> (crawlers, some Meta tooling)
+	// request /favicon.ico; redirect it to the embedded PNG so it never falls
+	// through to the gated "/".
+	mux.Handle("GET /favicon.ico", http.RedirectHandler("/static/favicon.png", http.StatusMovedPermanently))
 }
 
 // static serves the embedded assets with a short cache outside dev mode.

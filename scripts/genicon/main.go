@@ -91,8 +91,8 @@ func main() {
 	}
 }
 
-// downscale box-averages supersam*master/supersample blocks into an edge x
-// edge image and writes it as PNG.
+// downscale box-averages step x step source blocks (the master is rendered at
+// supersam times the target edge) into an edge x edge image and writes it as PNG.
 func downscale(src *image.RGBA, edge int, path string) error {
 	step := src.Bounds().Dx() / edge
 	img := image.NewRGBA(image.Rect(0, 0, edge, edge))
@@ -116,6 +116,11 @@ func downscale(src *image.RGBA, edge int, path string) error {
 	if err != nil {
 		return err
 	}
-	defer f.Close()
-	return png.Encode(f, img)
+	if err := png.Encode(f, img); err != nil {
+		f.Close()
+		return err
+	}
+	// A failed close can lose buffered bytes; surface it so the tool never
+	// exits 0 on a truncated icon.
+	return f.Close()
 }

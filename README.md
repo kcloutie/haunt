@@ -101,7 +101,9 @@ application per provider and set the redirect URI to
   callback URL above. While the app is in Development mode, only admins,
   developers, and testers listed on the app can log in; going live needs a
   verified Meta Business Account, App Review approval for `email`, and a
-  published app. Accounts without a verified email are rejected at login.
+  published app. Accounts without a verified email are rejected at login. Under
+  Basic Display, upload `assets/app-icon.png` as the app icon; it is generated
+  from source with `go run ./scripts/genicon`.
 
 Only providers with both client id and secret set are mounted; the rest stay
 hidden on the login page.
