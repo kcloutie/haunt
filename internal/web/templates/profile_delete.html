@@ -1,0 +1,20 @@
+{{define "title"}}Delete account &middot; Haunt{{end}}
+
+{{define "content"}}
+<h1>Delete account</h1>
+<p class="hint">This permanently removes your account: your name, email address, avatar, and sign-in connections are erased, and you will not be able to sign back in as yourself. If you sign in with the same provider later, a brand-new account is created.</p>
+<p class="hint">Your past reservations stay on the calendar under "Deleted guest" so the host keeps its booking record. See <a href="/privacy#deletion">the privacy policy</a> for details.</p>
+{{if .Flash}}<p class="alert {{.FlashClass}}" role="alert">{{.Flash}}</p>{{end}}
+{{if .Upcoming}}<p class="alert error" role="alert">You have {{.Upcoming}} upcoming stay(s). <a href="/mine">Cancel them</a> before deleting your account.</p>{{end}}
+
+<form method="post" action="/profile/delete" class="request-form">
+  <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+  <label>Type your account email to confirm: <strong>{{.User.Email}}</strong>
+    <input type="email" name="confirm_email" autocomplete="off" required>
+  </label>
+  <div class="actions">
+    <a class="btn" href="/profile">Keep my account</a>
+    <button type="submit" class="danger">Delete my account</button>
+  </div>
+</form>
+{{end}}

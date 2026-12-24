@@ -97,7 +97,8 @@ type homeView struct {
 // these fixed strings are ever rendered, so the query parameter cannot inject
 // content.
 var homeFlashMessages = map[string][2]string{
-	"requested": {"Request sent. You'll hear back once it's decided.", "success"},
+	"requested":       {"Request sent. You'll hear back once it's decided.", "success"},
+	"account-deleted": {"Your account has been deleted.", "success"},
 }
 
 // Home serves GET /: month calendar plus the list of visible reservations.
