@@ -93,6 +93,59 @@ func (s *Store) SetUserName(ctx context.Context, id int64, name string) error {
 	return s.execOne(ctx, "set user name", "UPDATE users SET name = ? WHERE id = ?", name, id)
 }
 
+// DeletedName is the tombstone display name written by AnonymizeUser. Names
+// are resolved through the owner row at render time, so reservation history
+// shows it everywhere after a self-service deletion.
+const DeletedName = "Deleted guest"
+
+// AnonymizeUser rewrites a user row into its deletion tombstone: generic
+// name, per-id placeholder email (email is NOT NULL UNIQUE), no avatar,
+// plain role, and disabled so the row can never sign in again. The row is
+// kept because reservations reference it (Product Rule 2).
+func (s *Store) AnonymizeUser(ctx context.Context, id int64) error {
+	return anonymizeUser(ctx, s.db, id)
+}
+
+// AnonymizeUserTx is the in-transaction form of AnonymizeUser.
+func (tx *Tx) AnonymizeUser(ctx context.Context, id int64) error {
+	return anonymizeUser(ctx, tx.tx, id)
+}
+
+func anonymizeUser(ctx context.Context, q execer, id int64) error {
+	_, err := q.ExecContext(ctx,
+		`UPDATE users SET name = ?, email = ?, avatar_url = '', role = 'user', disabled = 1 WHERE id = ?`,
+		DeletedName, deletedEmail(id), id)
+	if err != nil {
+		return fmt.Errorf("anonymize user: %w", err)
+	}
+	return nil
+}
+
+// deletedEmail is the placeholder address for a tombstoned account. The id
+// keeps it unique against every other row and future signups; invalid.invalid
+// is an RFC 2606 reserved name that can never be a real mail domain.
+func deletedEmail(id int64) string { return fmt.Sprintf("deleted-user-%d@invalid.invalid", id) }
+
+// DeleteIdentities unlinks every OAuth identity from a user so a future
+// sign-in with the same provider creates a fresh account instead of resolving
+// to the disabled tombstone. Returns the number of rows removed.
+func (s *Store) DeleteIdentities(ctx context.Context, userID int64) (int64, error) {
+	return deleteIdentities(ctx, s.db, userID)
+}
+
+// DeleteIdentitiesTx is the in-transaction form of DeleteIdentities.
+func (tx *Tx) DeleteIdentities(ctx context.Context, userID int64) (int64, error) {
+	return deleteIdentities(ctx, tx.tx, userID)
+}
+
+func deleteIdentities(ctx context.Context, q execer, userID int64) (int64, error) {
+	res, err := q.ExecContext(ctx, `DELETE FROM oauth_identities WHERE user_id = ?`, userID)
+	if err != nil {
+		return 0, fmt.Errorf("delete identities: %w", err)
+	}
+	return res.RowsAffected()
+}
+
 // CollidingNames returns the folded display names (see domain.FoldName)
 // shared by two or more users. Unnamed (blank) users are excluded because
 // they render as their unique email and never need disambiguation. The web

@@ -140,6 +140,32 @@ func getReservation(ctx context.Context, q execer, id int64) (*Reservation, erro
 	return r, nil
 }
 
+// CountUpcomingByOwner counts a user's pending or approved reservations whose
+// inclusive range still covers today or later (canonical YYYY-MM-DD strings
+// compare correctly). Self-service account deletion is blocked while this is
+// non-zero: the guest cancels through the normal flow first so the host is
+// notified and the dates are released.
+func (s *Store) CountUpcomingByOwner(ctx context.Context, ownerID int64, today string) (int64, error) {
+	return countUpcomingByOwner(ctx, s.db, ownerID, today)
+}
+
+// CountUpcomingByOwnerTx is the in-transaction form of CountUpcomingByOwner.
+func (tx *Tx) CountUpcomingByOwner(ctx context.Context, ownerID int64, today string) (int64, error) {
+	return countUpcomingByOwner(ctx, tx.tx, ownerID, today)
+}
+
+func countUpcomingByOwner(ctx context.Context, q execer, ownerID int64, today string) (int64, error) {
+	var n int64
+	err := q.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM reservations
+		 WHERE owner_id = ? AND status IN ('pending','approved') AND end_date >= ?`,
+		ownerID, today).Scan(&n)
+	if err != nil {
+		return 0, fmt.Errorf("count upcoming by owner: %w", err)
+	}
+	return n, nil
+}
+
 // statusPlaceholders builds the ?, ? ,... fragment for a status IN (...) list.
 func statusPlaceholders(n int) string {
 	return strings.TrimSuffix(strings.Repeat("?, ", n), ", ")

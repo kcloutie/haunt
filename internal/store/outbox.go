@@ -111,3 +111,27 @@ func (s *Store) MarkEmailFailed(ctx context.Context, id int64, lastErr string) e
 	}
 	return nil
 }
+
+// RedactOutboxForEmail scrubs mail records addressed to one recipient: the
+// address, subject, and both bodies become placeholders so a deleted account
+// does not persist in outbox history. Mail addressed to other recipients
+// (admin notifications) is the host's record of what was sent and stays.
+// Returns the number of rows scrubbed.
+func (s *Store) RedactOutboxForEmail(ctx context.Context, email string) (int64, error) {
+	return redactOutboxForEmail(ctx, s.db, email)
+}
+
+// RedactOutboxForEmailTx is the in-transaction form of RedactOutboxForEmail.
+func (tx *Tx) RedactOutboxForEmail(ctx context.Context, email string) (int64, error) {
+	return redactOutboxForEmail(ctx, tx.tx, email)
+}
+
+func redactOutboxForEmail(ctx context.Context, q execer, email string) (int64, error) {
+	res, err := q.ExecContext(ctx,
+		`UPDATE email_outbox SET recipient = '[redacted]', subject = '[redacted]', body_text = '', body_html = ''
+		 WHERE recipient = ?`, email)
+	if err != nil {
+		return 0, fmt.Errorf("redact outbox for email: %w", err)
+	}
+	return res.RowsAffected()
+}
