@@ -335,6 +335,18 @@ button.danger, .actions button.danger {
 form.request-form label.rules-accept { display: flex; flex-direction: row; align-items: center; gap: 0.45rem; font-weight: 500; }
 form.request-form label.rules-accept input { width: auto; }
 
+/* --- legal pages ------------------------------------------------------------------- */
+
+.legal-card h2 { margin: 1rem 0 0.35rem; font-size: 1rem; }
+.legal-card h2:first-child { margin-top: 0; }
+.legal-card ul { margin: 0 0 0.5rem; padding-left: 1.2rem; }
+.legal-card li { margin: 0.25rem 0; }
+
+/* Footer sits under main at the same width, divided from the page content. */
+.legal-footer { max-width: 60rem; margin: 2rem auto 1.5rem; padding: 0.9rem 1rem 0; border-top: 1px solid var(--line); display: flex; gap: 1.25rem; font-size: 0.85rem; }
+.legal-footer a { color: var(--muted); }
+.legal-footer a:hover { color: var(--accent); }
+
 /* --- small screens ----------------------------------------------------------------- */
 
 @media (max-width: 40rem) {

@@ -29,6 +29,24 @@ func newFacebookTestProvider(srvURL string) *facebookProvider {
 	return p
 }
 
+// TestFacebookAPIVersionPin pins the Graph API version into both URLs a default
+// provider builds. The other tests stub endpoints without the version segment,
+// so this is the only guard against a silent pin regression; Meta removes
+// versions roughly two years after release. Bump the constant and this
+// assertion together when raising the pin.
+func TestFacebookAPIVersionPin(t *testing.T) {
+	if facebookAPIVersion != "v27.0" {
+		t.Errorf("facebookAPIVersion = %q; raise to a currently supported version and update this assertion together", facebookAPIVersion)
+	}
+	p := NewFacebook("cid", "csecret", "https://example.com/callback")
+	if want := "https://www.facebook.com/" + facebookAPIVersion + "/dialog/oauth"; p.config.Endpoint.AuthURL != want {
+		t.Errorf("AuthURL = %q, want %q", p.config.Endpoint.AuthURL, want)
+	}
+	if want := "https://graph.facebook.com/" + facebookAPIVersion; p.apiBase != want {
+		t.Errorf("apiBase = %q, want %q", p.apiBase, want)
+	}
+}
+
 func TestFacebookExchangeProfileEmail(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {

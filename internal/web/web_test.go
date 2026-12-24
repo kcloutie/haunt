@@ -583,6 +583,22 @@ func TestStaticAssetsServed(t *testing.T) {
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("htmx status = %d, want 200", resp.StatusCode)
 	}
+
+	resp, _ = e.get(t, http.DefaultClient, "/static/favicon.png", false)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("favicon status = %d, want 200", resp.StatusCode)
+	}
+	if ct := resp.Header.Get("Content-Type"); !strings.HasPrefix(ct, "image/png") {
+		t.Errorf("favicon Content-Type = %q", ct)
+	}
+
+	resp, _ = e.get(t, &http.Client{CheckRedirect: noRedirect}, "/favicon.ico", false)
+	if resp.StatusCode != http.StatusMovedPermanently {
+		t.Fatalf("favicon.ico status = %d, want 301", resp.StatusCode)
+	}
+	if loc := resp.Header.Get("Location"); loc != "/static/favicon.png" {
+		t.Errorf("favicon.ico Location = %q", loc)
+	}
 }
 
 func TestHomeShowsHouseRulesAndAck(t *testing.T) {

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Smoke test: builds the binary, boots a dev server against a throwaway
 # database, and walks the golden path with curl: health check, security
-# headers, dev login, API create/list/cancel, and a database backup.
+# headers, public legal pages, dev login, API create/list/cancel, and a
+# database backup.
 #
 # Usage: scripts/smoke.sh   (exits non-zero on the first failed check)
 set -euo pipefail
@@ -63,6 +64,13 @@ HDRS=$(curl -sS -D - -o /dev/null "$BASE/healthz")
 grep -qi '^x-frame-options: DENY' <<<"$HDRS" || fail "missing X-Frame-Options"
 grep -qi "^content-security-policy:.*frame-ancestors 'none'" <<<"$HDRS" || fail "missing frame-ancestors"
 printf '    ok headers\n'
+
+step "public legal pages reachable without a session"
+CODE=$(curl -sS -o "$WORK/privacy.html" -w '%{http_code}' "$BASE/privacy")
+expect_code "GET /privacy (anonymous)" 200 "$CODE"
+grep -q 'id="deletion"' "$WORK/privacy.html" || fail "privacy page missing #deletion section"
+CODE=$(curl -sS -o /dev/null -w '%{http_code}' "$BASE/terms")
+expect_code "GET /terms (anonymous)" 200 "$CODE"
 
 step "dev login as smoke@example.com"
 curl -sS -c "$JAR" -o /dev/null "$BASE/login/dev"

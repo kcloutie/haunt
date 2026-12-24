@@ -6,6 +6,7 @@
 <meta name="csrf-token" content="{{.CSRF}}">
 <meta name="htmx-config" content='{"includeIndicatorStyles": false}'>
 <title>{{block "title" .}}Haunt{{end}}</title>
+<link rel="icon" type="image/png" href="/static/favicon.png">
 <link rel="stylesheet" href="/static/app.css">
 <script src="/static/htmx.min.js" defer></script>
 <script src="/static/app.js" defer></script>
@@ -31,5 +32,10 @@
 <main>
 {{template "content" .}}
 </main>
+{{/* Legal footer on every page: providers check the site itself for a reachable privacy policy and terms. */}}
+<footer class="legal-footer">
+  <a href="/privacy">Privacy</a>
+  <a href="/terms">Terms</a>
+</footer>
 </body>
 </html>{{end}}
