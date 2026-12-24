@@ -64,8 +64,10 @@ The app refuses to start outside `--dev` unless:
   in gitignored `local/secrets.env` (0600). Never echo their values.
 - Email: Resend sending domain `hammerlehaunt.com` verified; from-address is
   `The Haunt <stays@hammerlehaunt.com>`.
-- Login: Google OAuth live. Facebook provider implemented but not yet
-  configured in production (needs a Meta app and App Review for `email`).
+- Login: Google OAuth live. Facebook provider is mounted in production
+  (credentials deployed); going public needs a verified Business Account, App
+  Review for `email`, and a published app. Until then only admins, developers
+  and listed testers can log in with it (Development mode).
 
 Runbooks with step-by-step operations: `docs/runbooks/fly-deploy.md` and
 `docs/runbooks/backup-restore.md`.
