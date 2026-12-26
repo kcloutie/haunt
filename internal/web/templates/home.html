@@ -13,6 +13,21 @@
 
 {{if .Flash}}<p class="alert {{.FlashClass}}" role="alert">{{.Flash}}</p>{{end}}
 
+{{with .ConfirmDelete}}
+<div class="conflict-card" role="alertdialog" aria-label="Confirm reservation delete">
+  <h2>Delete this reservation?</h2>
+  <p>{{.Owner}}'s <span class="badge {{.Status}}">{{.Status}}</span> reservation ({{.Dates}}) will be erased permanently.</p>
+  <div class="actions">
+    <a class="btn" href="/">Cancel</a>
+    <form method="post" action="/reservations/{{.ID}}/delete">
+      <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+      <input type="hidden" name="confirm" value="1">
+      <button class="danger" type="submit">Delete anyway</button>
+    </form>
+  </div>
+</div>
+{{end}}
+
 <div class="cal-wrap" data-max-span="{{.MaxSpan}}">
   {{with index .Months 0}}<section class="cal-month">
     <h2 class="cal-month-label">{{.Label}}</h2>
@@ -34,6 +49,6 @@
 {{template "request_form" .}}
 
 <h2>Reservations</h2>
-{{template "res_table" .Reservations}}
-<p class="hint">Pending dates await an admin decision; approved dates are confirmed.</p>
+{{template "res_table" .}}
+<p class="hint">Pending dates await an admin decision; approved dates are confirmed.{{if .IsAdmin}} Admins can delete rejected and cancelled rows.{{end}}</p>
 {{end}}

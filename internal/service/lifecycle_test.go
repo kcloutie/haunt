@@ -265,19 +265,41 @@ func TestDeleteTerminalByOwner(t *testing.T) {
 	}
 }
 
-func TestAdminCannotDeleteOthersRows(t *testing.T) {
+func TestAdminDeleteOthersRows(t *testing.T) {
 	s := openStore(t)
 	ctx := t.Context()
 	owner := createUser(t, s, "owner@example.com", "user")
 	admin := createUser(t, s, "root@example.com", "admin")
 	svc := newSvc(t, s, nil)
 
-	res := mustCreate(t, svc, owner, "2027-01-10", "2027-01-12")
-	setStatusID(t, s, res.ID, "rejected")
+	// Admins may delete other people's terminal rows to clean up stale
+	// rejected/cancelled requests; the audit row records who did it and no
+	// mail goes to the guest.
+	rejected := mustCreate(t, svc, owner, "2027-01-10", "2027-01-12")
+	setStatusID(t, s, rejected.ID, "rejected")
 
-	// Deletion is an owner power (Product Rule 2); admins may cancel but not
-	// hard-delete other people's rows.
-	if err := svc.Delete(ctx, admin, res.ID); !errors.Is(err, domain.ErrNotOwner) {
-		t.Errorf("admin delete other's row err = %v, want ErrNotOwner", err)
+	outboxBefore := outboxCount(t, s)
+	if err := svc.Delete(ctx, admin, rejected.ID); err != nil {
+		t.Fatalf("admin delete other's terminal row err = %v, want nil", err)
+	}
+	if _, err := s.GetReservation(ctx, rejected.ID); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("reservation %d still exists after admin delete", rejected.ID)
+	}
+	if n := countAudit(t, s, "reservation.deleted", admin); n != 1 {
+		t.Errorf("deleted audit attributed to admin = %d rows, want 1", n)
+	}
+	if n := outboxCount(t, s); n != outboxBefore {
+		t.Errorf("admin delete enqueued %d emails, want 0", n-outboxBefore)
+	}
+
+	// Live rows (pending or approved) stay protected from admin deletion.
+	pending := mustCreate(t, svc, owner, "2027-02-10", "2027-02-12")
+	if err := svc.Delete(ctx, admin, pending.ID); !errors.Is(err, domain.ErrBadTransition) {
+		t.Errorf("admin delete other's pending row err = %v, want ErrBadTransition", err)
+	}
+	approved := mustCreate(t, svc, owner, "2027-03-10", "2027-03-12")
+	setStatusID(t, s, approved.ID, "approved")
+	if err := svc.Delete(ctx, admin, approved.ID); !errors.Is(err, domain.ErrBadTransition) {
+		t.Errorf("admin delete other's approved row err = %v, want ErrBadTransition", err)
 	}
 }

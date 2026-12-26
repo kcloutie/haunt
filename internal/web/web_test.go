@@ -566,6 +566,89 @@ func TestCancelForeignReservationRejected(t *testing.T) {
 	}
 }
 
+// TestAdminDeleteOthersTerminalRow checks the admin delete flow on /: terminal
+// foreign rows carry a delete button, the first POST renders a server-side
+// confirmation dialog (409), and only the confirm=1 resubmit erases the row.
+func TestAdminDeleteOthersTerminalRow(t *testing.T) {
+	e := newEnv(t)
+	admin := e.loginAs(t, "gadmin@example.com", "admin")
+	adminID := e.userIDOrMake(t, "gadmin@example.com")
+	aliceID := e.userIDOrMake(t, "alice@example.com")
+
+	id := e.createReservation(t, aliceID, "2027-06-10", "2027-06-12")
+	if _, err := e.svc.Reject(t.Context(), adminID, id, "double booked"); err != nil {
+		t.Fatalf("Reject: %v", err)
+	}
+	idStr := strconv.FormatInt(id, 10)
+
+	resp, body := e.get(t, admin, "/", false)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("home status = %d, want 200", resp.StatusCode)
+	}
+	if !strings.Contains(body, `action="/reservations/`+idStr+`/delete"`) || !strings.Contains(body, "Delete</button>") {
+		t.Errorf("admin home missing the delete button:\n%s", body)
+	}
+
+	resp, body = e.postForm(t, admin, "/reservations/"+idStr+"/delete", false, nil)
+	if resp.StatusCode != http.StatusConflict {
+		t.Fatalf("first delete status = %d, want 409", resp.StatusCode)
+	}
+	if !strings.Contains(body, "Delete this reservation?") || !strings.Contains(body, "Test alice@example.com") {
+		t.Errorf("missing confirmation dialog or owner name:\n%s", body)
+	}
+
+	resp, _ = e.postForm(t, admin, "/reservations/"+idStr+"/delete", false, map[string]string{"confirm": "1"})
+	if resp.StatusCode != http.StatusSeeOther {
+		t.Fatalf("confirmed delete status = %d, want 303", resp.StatusCode)
+	}
+	if loc := resp.Header.Get("Location"); loc != "/?msg=deleted" {
+		t.Errorf("Location = %q, want /?msg=deleted", loc)
+	}
+
+	_, body = e.get(t, admin, "/", false)
+	if strings.Contains(body, "2027-06-10") {
+		t.Errorf("deleted reservation still listed:\n%s", body)
+	}
+}
+
+// TestAdminDeleteGuards checks who may not delete: non-admins cannot reach the
+// dialog or erase a foreign row (invisible rows report "no longer exists"),
+// and admins cannot delete live (pending/approved) rows.
+func TestAdminDeleteGuards(t *testing.T) {
+	e := newEnv(t)
+	admin := e.loginAs(t, "gadmin@example.com", "admin")
+	adminID := e.userIDOrMake(t, "gadmin@example.com")
+	aliceID := e.userIDOrMake(t, "alice@example.com")
+	bob := e.loginAs(t, "bob@example.com", "user")
+
+	terminal := e.createReservation(t, aliceID, "2027-06-10", "2027-06-12")
+	if _, err := e.svc.Reject(t.Context(), adminID, terminal, "double booked"); err != nil {
+		t.Fatalf("Reject: %v", err)
+	}
+	live := e.createReservation(t, aliceID, "2027-07-10", "2027-07-12")
+
+	resp, body := e.postForm(t, bob, "/reservations/"+itoa(terminal)+"/delete", false, map[string]string{"confirm": "1"})
+	if resp.StatusCode != http.StatusUnprocessableEntity || !strings.Contains(body, "no longer exists") {
+		t.Fatalf("non-admin delete = %d:\n%s", resp.StatusCode, body)
+	}
+
+	resp, body = e.postForm(t, admin, "/reservations/"+itoa(live)+"/delete", false, map[string]string{"confirm": "1"})
+	if resp.StatusCode != http.StatusUnprocessableEntity || !strings.Contains(body, "can no longer be deleted") {
+		t.Fatalf("admin live-row delete = %d:\n%s", resp.StatusCode, body)
+	}
+
+	if _, err := e.svc.Get(t.Context(), adminID, terminal); err != nil {
+		t.Errorf("terminal row deleted by non-admin: %v", err)
+	}
+	if _, err := e.svc.Get(t.Context(), adminID, live); err != nil {
+		t.Errorf("live row deleted by admin: %v", err)
+	}
+
+	if _, body := e.get(t, bob, "/", false); strings.Contains(body, "Delete</button>") {
+		t.Errorf("non-admin home must not offer delete buttons:\n%s", body)
+	}
+}
+
 func TestStaticAssetsServed(t *testing.T) {
 	e := newEnv(t)
 	resp, body := e.get(t, http.DefaultClient, "/static/app.css", false)

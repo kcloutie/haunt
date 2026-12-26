@@ -135,7 +135,7 @@ GET    /api/v1/reservations?from=&to=&status=
 POST   /api/v1/reservations              {"start_date","end_date","note","rules_version"}
 GET    /api/v1/reservations/{id}
 POST   /api/v1/reservations/{id}/cancel
-DELETE /api/v1/reservations/{id}         owner: hard-delete a rejected/cancelled row
+DELETE /api/v1/reservations/{id}         owner/admin: hard-delete a rejected/cancelled row
 POST   /api/v1/reservations/{id}/approve {"force":true} (admin)
 POST   /api/v1/reservations/{id}/reject  {"reason":"..."} (admin)
 GET    /api/v1/admin/queue               pending, oldest first (admin)
