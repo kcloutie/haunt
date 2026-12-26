@@ -130,11 +130,66 @@ func (h *Handler) Cancel(w http.ResponseWriter, r *http.Request) {
 	}, "cancelled")
 }
 
-// DeleteOwn handles POST /reservations/{id}/delete (terminal rows, owner only).
+// DeleteOwn handles POST /reservations/{id}/delete. Owners delete their own
+// terminal rows; admins additionally erase other people's terminal rows, but
+// only after a server-rendered confirmation step (mirrors the queue's forced
+// approval): the first POST renders a dialog on /, and only a resubmit with
+// confirm=1 reaches service.Delete.
 func (h *Handler) DeleteOwn(w http.ResponseWriter, r *http.Request) {
-	h.mutate(w, r, "delete", func(resID int64) error {
-		return h.deps.Reservations.Delete(r.Context(), auth.UserFrom(r.Context()).ID, resID)
-	}, "deleted")
+	resID, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		http.Error(w, "bad id", http.StatusBadRequest)
+		return
+	}
+	ctx := r.Context()
+	user := auth.UserFrom(ctx)
+
+	rv, err := h.deps.Reservations.Get(ctx, user.ID, resID)
+	if err != nil {
+		h.renderMineError(w, r, actionError("delete", err))
+		return
+	}
+	foreign := rv.OwnerID != user.ID
+	if foreign && r.FormValue("confirm") != "1" {
+		// service.Get hid rows the viewer may not see, so a foreign row here
+		// means an admin. Live rows fall through to Delete's state check; only
+		// deletable (terminal) rows earn the confirmation dialog.
+		if rv.Status.IsTerminal() {
+			h.renderDeleteConfirm(w, r, rv)
+			return
+		}
+	}
+	if err := h.deps.Reservations.Delete(ctx, user.ID, resID); err != nil {
+		h.renderMineError(w, r, actionError("delete", err))
+		return
+	}
+	dest := "/mine?msg=deleted"
+	if foreign {
+		dest = "/?msg=deleted" // the row was listed on /, not /mine
+	}
+	redirectHX(w, r, dest)
+}
+
+// renderDeleteConfirm re-renders the calendar page with a dialog naming the
+// foreign terminal row about to be erased, answering 409 so automated clients
+// must resubmit with confirm=1 (see renderQueueConflict for the same pattern).
+func (h *Handler) renderDeleteConfirm(w http.ResponseWriter, r *http.Request, rv *store.Reservation) {
+	view, ok := h.buildHomeView(r)
+	if !ok {
+		http.Error(w, "list reservations", http.StatusInternalServerError)
+		return
+	}
+	view.ConfirmDelete = &deleteConfirm{
+		ID:     rv.ID,
+		Dates:  humanRange(rv.Range.Start, rv.Range.End),
+		Owner:  h.ownerNames(r.Context(), []store.Reservation{*rv})[rv.OwnerID],
+		Status: string(rv.Status),
+	}
+	if isHX(r) {
+		h.renderFragment(w, "home", "home_content", http.StatusConflict, view)
+		return
+	}
+	h.renderPage(w, "home", http.StatusConflict, view)
 }
 
 // mutate runs one owner action on {id} and re-renders /mine either way.

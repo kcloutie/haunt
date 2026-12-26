@@ -46,10 +46,11 @@ type cellName struct {
 	Mine   bool   // the viewer's own stay, rendered as "You"
 }
 
-// resRow is one row of a reservation table. CanCancel/CanDelete are set only
-// on owner views (/mine); shared tables leave them false. Dates and Days are
-// precomputed display strings; Start/End stay canonical for tooltips and
-// form values.
+// resRow is one row of a reservation table. CanCancel is set only on owner
+// views (/mine). CanDelete marks rows the viewer may erase: owners' terminal
+// rows on /mine, and on shared tables every terminal row for admins. Dates
+// and Days are precomputed display strings; Start/End stay canonical for
+// tooltips and form values.
 type resRow struct {
 	ID        int64
 	Start     string
@@ -77,20 +78,32 @@ type monthView struct {
 }
 
 type homeView struct {
-	User         *store.User
-	CSRF         string
-	Active       string // nav tab key ("calendar")
-	Section      string // admin sub-nav section key; empty outside admin sections
-	Months       []monthView
-	Flash        string // short banner text; empty when nothing to report
-	FlashClass   string // "success" or "error"
-	PrevMonth    string // YYYY-MM for the nav links
-	NextMonth    string
-	WeekdayNames []string
-	Reservations []resRow
-	MaxSpan      int // domain.MaxRangeDays; the JS clamps drag to this
-	PendingCount int // number of pending items for the nav badge
-	formFields       // the request form folded under the calendar
+	User          *store.User
+	CSRF          string
+	Active        string // nav tab key ("calendar")
+	Section       string // admin sub-nav section key; empty outside admin sections
+	Months        []monthView
+	Flash         string // short banner text; empty when nothing to report
+	FlashClass    string // "success" or "error"
+	PrevMonth     string // YYYY-MM for the nav links
+	NextMonth     string
+	WeekdayNames  []string
+	Reservations  []resRow
+	IsAdmin       bool // shared tables offer admins delete buttons on terminal rows
+	ConfirmDelete *deleteConfirm
+	MaxSpan       int // domain.MaxRangeDays; the JS clamps drag to this
+	PendingCount  int // number of pending items for the nav badge
+	formFields        // the request form folded under the calendar
+}
+
+// deleteConfirm names the foreign terminal row whose deletion an admin must
+// confirm on a server-rendered dialog before service.Delete runs (see
+// Handler.renderDeleteConfirm).
+type deleteConfirm struct {
+	ID     int64
+	Dates  string // human range, e.g. "Sat, Jan 2 → Mon, Jan 4, 2027"
+	Owner  string // display name of the guest whose row is at stake
+	Status string // "rejected" or "cancelled"; only terminal rows confirm
 }
 
 // homeFlashMessages maps ?msg= keys to banner text on the calendar page. Only
@@ -98,6 +111,7 @@ type homeView struct {
 // content.
 var homeFlashMessages = map[string][2]string{
 	"requested":       {"Request sent. You'll hear back once it's decided.", "success"},
+	"deleted":         {"Reservation deleted.", "success"},
 	"account-deleted": {"Your account has been deleted.", "success"},
 }
 
@@ -142,6 +156,7 @@ func (h *Handler) buildHomeView(r *http.Request) (homeView, bool) {
 	year, month := monthParam(r, today)
 
 	names := h.ownerNames(ctx, visible)
+	isAdmin := user.Role == "admin"
 	first := time.Date(year, month, 1, 0, 0, 0, 0, time.UTC)
 	view := homeView{
 		User:         user,
@@ -149,7 +164,8 @@ func (h *Handler) buildHomeView(r *http.Request) (homeView, bool) {
 		Active:       "calendar",
 		Months:       []monthView{buildMonth(first, today, visible, names, user.ID)},
 		WeekdayNames: weekdayNames,
-		Reservations: toRows(visible, user.ID, today, names),
+		Reservations: toRows(visible, user.ID, isAdmin, today, names),
+		IsAdmin:      isAdmin,
 		MaxSpan:      domain.MaxRangeDays,
 		PendingCount: h.pendingBadge(r),
 		formFields: formFields{
@@ -238,7 +254,7 @@ func buildMonth(first time.Time, today string, res []store.Reservation, names ma
 }
 
 // toRows converts reservations (already visibility-filtered) into table rows.
-func toRows(res []store.Reservation, viewerID int64, today string, names map[int64]string) []resRow {
+func toRows(res []store.Reservation, viewerID int64, isAdmin bool, today string, names map[int64]string) []resRow {
 	rows := make([]resRow, 0, len(res))
 	for _, rv := range res {
 		rows = append(rows, resRow{
@@ -253,6 +269,7 @@ func toRows(res []store.Reservation, viewerID int64, today string, names map[int
 			Note:      rv.Note,
 			IsMine:    rv.OwnerID == viewerID,
 			Past:      rv.Range.End < today,
+			CanDelete: isAdmin && rv.Status.IsTerminal(),
 		})
 	}
 	return rows

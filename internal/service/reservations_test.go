@@ -71,6 +71,16 @@ func outboxRecipients(t *testing.T, s *store.Store, event string) []string {
 	return out
 }
 
+// outboxCount returns the total queued mail, used to assert an action sends none.
+func outboxCount(t *testing.T, s *store.Store) int {
+	t.Helper()
+	var n int
+	if err := s.DB().QueryRowContext(t.Context(), `SELECT COUNT(*) FROM email_outbox`).Scan(&n); err != nil {
+		t.Fatalf("count outbox: %v", err)
+	}
+	return n
+}
+
 func TestCreateRequestHappyPath(t *testing.T) {
 	s := openStore(t)
 	ctx := t.Context()

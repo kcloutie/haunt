@@ -60,8 +60,9 @@ implementation.
    - `pending → cancelled` (owner withdraws their own pending request)
    - `approved → cancelled` (owner, only while `start` is strictly in the
      future; admin at any time)
-   - Terminal rows (`rejected`, `cancelled`) may be **deleted** by their owner
-     (hard delete of the reservation row; audit history remains).
+   - Terminal rows (`rejected`, `cancelled`) may be **deleted** by their owner,
+     or by an admin clearing stale requests (hard delete of the reservation
+     row; audit history remains). Live rows are undeletable by anyone.
 
    There is **no in-place editing**: to change dates or the note, the owner
    cancels and re-requests. Re-requesting resets `requested_at`, so it moves
@@ -274,8 +275,9 @@ Events (v1):
 | `reservation.cancelled_by_admin` | owner | admin cancels their pending or approved reservation (dates, who cancelled) |
 | `reservation.overlapped_force` | owners of existing approved reservations that now overlap a force-approved one | admin force approves; explains the contested dates and links to the queue |
 
-No email for owner-initiated withdraw, self-cancel, or delete. Admin direct
-creates are visible in the calendar and queue without mail.
+No email for owner-initiated withdraw, self-cancel, or delete; admin deletes of
+terminal rows are likewise silent. Admin direct creates are visible in the
+calendar and queue without mail.
 
 Worker behavior: poll every `HAUNT_NOTIFY_INTERVAL` (default 15s), claim due
 `pending` rows in a transaction, send via the Mailer, mark `sent`, or bump

@@ -130,9 +130,11 @@ func (s *ReservationService) Cancel(ctx context.Context, actorID, resID int64) (
 	return updated, nil
 }
 
-// Delete hard-deletes a terminal (rejected or cancelled) reservation. Only
-// the owner may delete, including admins acting on other people's rows; audit
-// history remains after the row is gone (Product Rule 2).
+// Delete hard-deletes a terminal (rejected or cancelled) reservation. The
+// owner may delete their own rows; admins may also delete other people's
+// terminal rows to clear stale rejected/cancelled requests, silently (no mail
+// to the guest). Live rows are undeletable by anyone. Audit history remains
+// after the row is gone (Product Rule 2).
 func (s *ReservationService) Delete(ctx context.Context, actorID, resID int64) error {
 	return s.st.WithTx(ctx, func(tx *store.Tx) error {
 		actor, err := tx.GetUser(ctx, actorID)
@@ -146,11 +148,11 @@ func (s *ReservationService) Delete(ctx context.Context, actorID, resID int64) e
 		if !visibleTo(res, actor) {
 			return store.ErrNotFound
 		}
+		if actorID != res.OwnerID && actor.Role != "admin" {
+			return domain.ErrNotOwner
+		}
 		if !res.Status.IsTerminal() {
 			return fmt.Errorf("%w: only rejected or cancelled reservations can be deleted", domain.ErrBadTransition)
-		}
-		if actorID != res.OwnerID {
-			return domain.ErrNotOwner
 		}
 
 		if err := tx.DeleteReservation(ctx, resID); err != nil {
