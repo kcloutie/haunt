@@ -199,8 +199,8 @@ form.request-form button[type="submit"]:disabled { opacity: 0.6; cursor: wait; }
 .res-table tr:last-child td { border-bottom: none; }
 .res-table tr.past { opacity: 0.55; }
 .res-table .empty { color: var(--muted); text-align: center; font-style: italic; }
-.res-table .actions { display: flex; gap: 0.4rem; flex-wrap: wrap; }
-.res-table .actions form { margin: 0; }
+/* Action cells stack one form per line so each row's controls align. */
+.res-table .actions { display: flex; flex-direction: column; align-items: flex-start; gap: 0.35rem; }
 
 /* Status is carried by a glyph as well as color so pills stay readable for
    colorblind eyes. */
@@ -259,23 +259,22 @@ form.request-form textarea { min-height: 6.5rem; resize: vertical; }
   font-size: 0.9rem;
 }
 
-form.request-form button[type="submit"], .card-form button, .actions button[type="submit"], .dev-login button[type="submit"] {
+/* A page-level form owns its own submit as the primary action; buttons in
+   .actions bars stay quiet unless marked .primary or .danger. The child
+   combinator keeps nested action-bar buttons out of this rule. */
+form.request-form > button[type="submit"], .card-form button, .dev-login button[type="submit"] {
   background: var(--accent);
   border: none;
   color: var(--accent-ink);
   padding: 0.5rem 1rem;
   border-radius: 8px;
 }
-form.request-form button[type="submit"]:hover, .card-form button:hover, .dev-login button[type="submit"]:hover { filter: brightness(1.08); }
+form.request-form > button[type="submit"]:hover, .card-form button:hover, .dev-login button[type="submit"]:hover { filter: brightness(1.08); }
 
-button.danger, .actions button.danger {
-  background: var(--card);
-  border: 1px solid var(--danger);
-  color: var(--danger);
-  padding: 0.25rem 0.6rem;
-  border-radius: 8px;
-  font-size: 0.85rem;
-}
+/* Destructive actions read as outlined warnings; the red tint appears only
+   on hover so dense tables stay calm. */
+button.danger { background: var(--card); border: 1px solid var(--danger); color: var(--danger); }
+button.danger:hover { background: var(--rejected-bg); border-color: var(--danger); }
 
 .hint { color: var(--muted); font-size: 0.85rem; }
 
@@ -300,12 +299,26 @@ button.danger, .actions button.danger {
 
 /* --- admin pages ------------------------------------------------------------------ */
 
-.actions form { display: inline-flex; align-items: center; gap: 0.3rem; margin: 0.15rem 0; }
-.actions input[type="text"] { font: inherit; font-size: 0.85rem; padding: 0.2rem 0.4rem; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--ink); }
-.actions select { font: inherit; font-size: 0.85rem; padding: 0.2rem; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--ink); }
-.actions button { padding: 0.25rem 0.6rem; border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 8px; font-size: 0.85rem; }
-.actions button[type="submit"] { background: var(--accent); border: none; color: var(--accent-ink); }
-.actions button.danger { background: var(--card); border: 1px solid var(--danger); color: var(--danger); }
+/* Action bars: each form lays its controls on one line, and stretch gives an
+   input or select and its button a shared height so the pair reads as one. */
+.actions form { display: inline-flex; align-items: stretch; gap: 0.35rem; margin: 0; }
+.actions button { border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 8px; padding: 0.35rem 0.75rem; }
+
+/* Compact, equal-height controls inside table action cells. */
+.res-table .actions input[type="text"], .res-table .actions select, .res-table .actions button { padding: 0.3rem 0.6rem; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--ink); }
+.res-table .actions input[type="text"], .res-table .actions select { font: inherit; }
+.res-table .actions input[type="text"] { width: 9.5rem; }
+
+.actions button:hover { border-color: var(--muted); background: var(--bg); }
+.actions button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.actions button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.actions button.primary:hover { filter: brightness(1.08); border-color: var(--accent); }
+.actions button.danger { background: var(--card); border-color: var(--danger); color: var(--danger); }
+.actions button.danger:hover { background: var(--rejected-bg); border-color: var(--danger); }
+
+/* Inside a conflict card the rejected tint is already the container color,
+   so hover lifts to the card surface instead of dissolving into it. */
+.conflict-card .actions button.danger:hover { background: var(--card); }
 
 .conflict-card { background: var(--rejected-bg); color: var(--rejected-ink); border: 1px solid var(--danger); border-radius: 10px; padding: 0.9rem 1.1rem; margin: 0 0 1rem; }
 .conflict-card h2 { margin: 0 0 0.4rem; font-size: 1rem; }

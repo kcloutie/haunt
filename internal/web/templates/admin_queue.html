@@ -46,7 +46,7 @@
     <form method="post" action="/admin/queue/{{.Res.ID}}">
       <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
       <input type="hidden" name="action" value="approve">
-      <button type="submit">Approve</button>
+      <button class="primary" type="submit">Approve</button>
     </form>
     <form method="post" action="/admin/queue/{{.Res.ID}}">
       <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
