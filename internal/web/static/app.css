@@ -299,8 +299,8 @@ button.danger:hover { background: var(--rejected-bg); border-color: var(--danger
 
 /* --- admin pages ------------------------------------------------------------------ */
 
-/* Action bars: each form is one line, and stretch gives an input or select
-   and its button a shared height so the pair reads as one control. */
+/* Action bars: each form lays its controls on one line, and stretch gives an
+   input or select and its button a shared height so the pair reads as one. */
 .actions form { display: inline-flex; align-items: stretch; gap: 0.35rem; margin: 0; }
 .actions button { border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 8px; padding: 0.35rem 0.75rem; }
 
@@ -315,6 +315,10 @@ button.danger:hover { background: var(--rejected-bg); border-color: var(--danger
 .actions button.primary:hover { filter: brightness(1.08); border-color: var(--accent); }
 .actions button.danger { background: var(--card); border-color: var(--danger); color: var(--danger); }
 .actions button.danger:hover { background: var(--rejected-bg); border-color: var(--danger); }
+
+/* Inside a conflict card the rejected tint is already the container color,
+   so hover lifts to the card surface instead of dissolving into it. */
+.conflict-card .actions button.danger:hover { background: var(--card); }
 
 .conflict-card { background: var(--rejected-bg); color: var(--rejected-ink); border: 1px solid var(--danger); border-radius: 10px; padding: 0.9rem 1.1rem; margin: 0 0 1rem; }
 .conflict-card h2 { margin: 0 0 0.4rem; font-size: 1rem; }
