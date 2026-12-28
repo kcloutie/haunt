@@ -65,9 +65,15 @@ The app refuses to start outside `--dev` unless:
 - Email: Resend sending domain `hammerlehaunt.com` verified; from-address is
   `The Haunt <stays@hammerlehaunt.com>`.
 - Login: Google OAuth live. Facebook provider is mounted in production
-  (credentials deployed); going public needs a verified Business Account, App
-  Review for `email`, and a published app. Until then only admins, developers
-  and listed testers can log in with it (Development mode).
+  (credentials deployed). The Facebook app (`hammerlehaunt`, consumer
+  category) is unpublished and in Development mode, so only admins, developers
+  and listed testers can log in with it. App Review is not required for that
+  role usage: `email` and `public_profile` are Standard Access with "Ready for
+  testing" status. Going Live is blocked only by Meta Business Verification; a
+  Sole Proprietor submission was pending as of Dec 2026. No registered company
+  is required, but documents must match the legal name on the form. After
+  approval: publish the Facebook Login use case, flip the app to Live, and
+  answer the annual Data Use Checkup once Meta emails it.
 
 Runbooks with step-by-step operations: `docs/runbooks/fly-deploy.md` and
 `docs/runbooks/backup-restore.md`.
@@ -80,6 +86,13 @@ Runbooks with step-by-step operations: `docs/runbooks/fly-deploy.md` and
 - Resend API: domain `region` must be `"us-east-1"` (422 otherwise), and
   verification requires an explicit `POST /domains/:id/verify`.
 - `fly certs` needs `--app haunt` when the CLI context is ambiguous.
+- Meta Business Verification documents must show the exact legal name entered
+  on the form; a personal bank statement or utility bill works for a Sole
+  Proprietor, a business license alone does not. Review takes up to ~14
+  business days.
+- Meta's developers.facebook.com app pages redirect to business.facebook.com
+  under a different numeric ID (the business portfolio, not the app). Match
+  apps by name (`hammerlehaunt`), never by URL.
 - SQLite serializes writers; Fly concurrency stays capped (32 soft / 64 hard).
 
 ## Code conventions
